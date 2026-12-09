@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "bindgen_cli"
+version: "0.73.2"
+
+# Build information
+build:
+  1:
+    script: "bindgen_cli.sh"
+    patch: false

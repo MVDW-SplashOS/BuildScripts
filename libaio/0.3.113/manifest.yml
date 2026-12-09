@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "libaio"
+version: "0.3.113"
+
+# Build information
+build:
+  1:
+    script: "libaio.sh"
+    patch: false

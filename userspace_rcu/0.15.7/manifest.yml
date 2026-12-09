@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "userspace_rcu"
+version: "0.15.7"
+
+# Build information
+build:
+  1:
+    script: "userspace_rcu.sh"
+    patch: false

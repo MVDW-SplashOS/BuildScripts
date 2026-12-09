@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "valgrind"
+version: "3.28.0"
+
+# Build information
+build:
+  1:
+    script: "valgrind.sh"
+    patch: false

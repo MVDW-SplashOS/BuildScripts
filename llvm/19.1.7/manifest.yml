@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "LLVM"
+version: "19.1.7"
+
+# Build information
+build:
+  1:
+    script: "llvm.sh"
+    patch: false

@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "libunwind"
+version: "1.8.3"
+
+# Build information
+build:
+  1:
+    script: "libunwind.sh"
+    patch: false

@@ -1,0 +1,13 @@
+# Basic package metadata
+package: "bcachefs_tools"
+version: "1.39.7"
+
+# Build information
+build:
+  1:
+    script: "bcachefs_tools.sh"
+    patch: false
+  # boot manager edition: only the kernel module
+  2:
+    script: "bcachefs_tools-module.sh"
+    patch: false

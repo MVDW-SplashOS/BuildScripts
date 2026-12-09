@@ -1,0 +1,23 @@
+# splash-settings - SplashOS Settings (libadwaita): Wi-Fi & network,
+# Bluetooth, sound, appearance, date & time, system update, privacy, about.
+# splash-update is its root helper (pkexec): it stages a downloaded system
+# image or patch and queues it on the boot manager partition, where the
+# Splash Boot Manager installs it at the next start.
+# Crates are vendored in the release tarball: offline build.
+#
+# Runtime tools: NetworkManager (nmcli), bluez (bluetoothctl, busctl),
+# PipeWire/pulse (pactl), gsettings, systemd (timedatectl, hostnamectl),
+# curl (update downloads), squashfs_tools (unsquashfs), util-linux,
+# polkit (pkexec). The Privacy panel talks to splash-report (splash_report).
+export CARGO_HOME="$PWD/.cargo-home"
+cargo build --release --offline
+
+install -v -m755 target/release/splash-settings /usr/bin/splash-settings
+install -v -m755 target/release/splash-update /usr/bin/splash-update
+
+install -v -m644 data/com.splashos.Settings.desktop /usr/share/applications/com.splashos.Settings.desktop
+install -v -m644 data/com.splashos.update.policy /usr/share/polkit-1/actions/com.splashos.update.policy
+install -v -m644 data/50-splashos-settings.rules /usr/share/polkit-1/rules.d/50-splashos-settings.rules
+
+# where staged updates wait when /var is persistent (the data partition)
+install -v -d -m755 /var/lib/splashos/updates

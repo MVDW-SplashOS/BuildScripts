@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "lzo"
+version: "2.10"
+
+# Build information
+build:
+  1:
+    script: "lzo.sh"
+    patch: false
