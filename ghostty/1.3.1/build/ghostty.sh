@@ -17,6 +17,24 @@
 jobs=$(printf '%s' "$MAKEFLAGS" | grep -oE -- '-j[0-9]+' | head -n1 | cut -c3-)
 [ -n "$jobs" ] || jobs=$(nproc)
 
+# With system freetype, Ghostty links "bzip2" by pkg-config name (Arch
+# and Debian ship a bzip2.pc). Upstream bzip2 installs no .pc file and its
+# library is libbz2, so zig falls back to -lbzip2 and the link fails.
+# Provide the .pc for this build only.
+mkdir -p .pkgconfig
+cat > .pkgconfig/bzip2.pc <<'EOF'
+prefix=/usr
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: bzip2
+Description: A file compression library
+Version: 1.0.8
+Libs: -L${libdir} -lbz2
+Cflags: -I${includedir}
+EOF
+export PKG_CONFIG_PATH="$PWD/.pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+
 export ZIG_GLOBAL_CACHE_DIR="$PWD/.zig-global-cache"
 export ZIG_LOCAL_CACHE_DIR="$PWD/.zig-local-cache"
 
