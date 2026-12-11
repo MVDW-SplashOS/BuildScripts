@@ -1,0 +1,239 @@
+# SplashOS cage patch for the desktop login screen (buildmode 2):
+#  - xdg-shell-initial-configure-1.patch (explicit initial configure; GTK 4.16)
+#  - CAGE_DEFER_OUTPUTS=1: keep outputs off until the first view maps, then
+#    enable them in one commit that already carries the client's first frame,
+#    so the boot screen stays up until the greeter replaces it (no black frame).
+diff -ruN a/cage-0.2.0/cage.c b/cage-0.2.0/cage.c
+--- cage-0.2.0-original/cage.c	2024-10-06 15:24:22.000000000 +0200
++++ cage-0.2.0/cage.c	2026-11-22 14:45:43.608000000 +0100
+@@ -15,6 +15,7 @@
+ #include <signal.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <sys/wait.h>
+ #include <unistd.h>
+ #include <wayland-server-core.h>
+@@ -390,6 +391,12 @@
+ 	/* Configure a listener to be notified when new outputs are
+ 	 * available on the backend. We use this only to detect the
+ 	 * first output and ignore subsequent outputs. */
++	server.defer_outputs = getenv("CAGE_DEFER_OUTPUTS") && strcmp(getenv("CAGE_DEFER_OUTPUTS"), "1") == 0;
++	if (server.defer_outputs) {
++		server.defer_timeout = wl_event_loop_add_timer(event_loop, output_defer_timeout, &server);
++		wl_event_source_timer_update(server.defer_timeout, 5000);
++	}
++
+ 	server.new_output.notify = handle_new_output;
+ 	wl_signal_add(&server.backend->events.new_output, &server.new_output);
+ 
+diff -ruN a/cage-0.2.0/output.c b/cage-0.2.0/output.c
+--- cage-0.2.0-original/output.c	2024-10-06 15:24:22.000000000 +0200
++++ cage-0.2.0/output.c	2026-11-22 14:45:43.608000000 +0100
+@@ -325,6 +325,16 @@
+ 			wlr_output->scale);
+ 	}
+ 
++	if (server->defer_outputs) {
++		/* Leave the screen as it is; output_enable_deferred() turns the
++		 * output on together with the first client frame. */
++		wlr_log(WLR_DEBUG, "Deferring new output %s until the first view maps", wlr_output->name);
++		output->deferred = true;
++		output->deferred_state = state;
++		view_position_all(output->server);
++		return;
++	}
++
+ 	wlr_log(WLR_DEBUG, "Enabling new output %s", wlr_output->name);
+ 	if (wlr_output_commit_state(wlr_output, &state)) {
+ 		output_layout_add_auto(output);
+@@ -334,6 +344,81 @@
+ 	update_output_manager_config(output->server);
+ }
+ 
++/* The layout box views are sized to while outputs are deferred: the mode
++ * the first deferred output will be enabled with. */
++bool
++output_deferred_box(struct cg_server *server, struct wlr_box *box)
++{
++	struct cg_output *output;
++	wl_list_for_each (output, &server->outputs, link) {
++		if (!output->deferred) {
++			continue;
++		}
++		const struct wlr_output_state *st = &output->deferred_state;
++		int width = 0, height = 0;
++		if ((st->committed & WLR_OUTPUT_STATE_MODE) && st->mode_type == WLR_OUTPUT_STATE_MODE_FIXED && st->mode) {
++			width = st->mode->width;
++			height = st->mode->height;
++		} else if ((st->committed & WLR_OUTPUT_STATE_MODE) &&
++			   st->mode_type == WLR_OUTPUT_STATE_MODE_CUSTOM) {
++			width = st->custom_mode.width;
++			height = st->custom_mode.height;
++		}
++		if (width > 0 && height > 0) {
++			*box = (struct wlr_box){.x = 0, .y = 0, .width = width, .height = height};
++			return true;
++		}
++	}
++	return false;
++}
++
++/* Turn the deferred outputs on. The enabling commit already carries the
++ * rendered scene (the first client frame), so the display goes straight
++ * from the previous picture to the client - no black frame in between. */
++void
++output_enable_deferred(struct cg_server *server)
++{
++	if (!server->defer_outputs) {
++		return;
++	}
++	server->defer_outputs = false;
++	if (server->defer_timeout) {
++		wl_event_source_remove(server->defer_timeout);
++		server->defer_timeout = NULL;
++	}
++
++	struct cg_output *output;
++	wl_list_for_each (output, &server->outputs, link) {
++		if (!output->deferred) {
++			continue;
++		}
++		output->deferred = false;
++		struct wlr_output_state state = output->deferred_state;
++		if (!wlr_scene_output_build_state(output->scene_output, &state, NULL)) {
++			wlr_log(WLR_ERROR, "Failed to render the first frame for %s", output->wlr_output->name);
++		}
++		wlr_log(WLR_DEBUG, "Enabling deferred output %s", output->wlr_output->name);
++		if (wlr_output_commit_state(output->wlr_output, &state)) {
++			output_layout_add_auto(output);
++		}
++		wlr_output_state_finish(&state);
++	}
++
++	view_position_all(server);
++	update_output_manager_config(server);
++}
++
++/* Safety net: never keep the outputs off when no client shows up. */
++int
++output_defer_timeout(void *data)
++{
++	struct cg_server *server = data;
++	wlr_log(WLR_INFO, "No view mapped in time, enabling deferred outputs");
++	server->defer_timeout = NULL;
++	output_enable_deferred(server);
++	return 0;
++}
++
+ void
+ output_set_window_title(struct cg_output *output, const char *title)
+ {
+diff -ruN a/cage-0.2.0/output.h b/cage-0.2.0/output.h
+--- cage-0.2.0-original/output.h	2024-10-06 15:24:22.000000000 +0200
++++ cage-0.2.0/output.h	2026-11-22 14:45:43.608000000 +0100
+@@ -18,8 +18,16 @@
+ 	struct wl_listener frame;
+ 
+ 	struct wl_list link; // cg_server::outputs
++
++	/* SplashOS: output held back until the first view maps */
++	bool deferred;
++	struct wlr_output_state deferred_state;
+ };
+ 
++bool output_deferred_box(struct cg_server *server, struct wlr_box *box);
++void output_enable_deferred(struct cg_server *server);
++int output_defer_timeout(void *data);
++
+ void handle_output_manager_apply(struct wl_listener *listener, void *data);
+ void handle_output_manager_test(struct wl_listener *listener, void *data);
+ void handle_output_layout_change(struct wl_listener *listener, void *data);
+diff -ruN a/cage-0.2.0/server.h b/cage-0.2.0/server.h
+--- cage-0.2.0-original/server.h	2024-10-06 15:24:22.000000000 +0200
++++ cage-0.2.0/server.h	2026-11-22 14:45:43.608000000 +0100
+@@ -34,6 +34,12 @@
+ 	struct wl_list inhibitors;
+ 
+ 	enum cg_multi_output_mode output_mode;
++
++	/* SplashOS: CAGE_DEFER_OUTPUTS=1 keeps new outputs off until the first
++	 * view maps, so whatever is on the screen (the boot splash) stays up
++	 * until the client's first frame replaces it in a single commit. */
++	bool defer_outputs;
++	struct wl_event_source *defer_timeout;
+ 	struct wlr_output_layout *output_layout;
+ 	struct wlr_scene_output_layout *scene_output_layout;
+ 
+diff -ruN a/cage-0.2.0/view.c b/cage-0.2.0/view.c
+--- cage-0.2.0-original/view.c	2024-10-06 15:24:22.000000000 +0200
++++ cage-0.2.0/view.c	2026-11-22 14:45:43.608000000 +0100
+@@ -15,6 +15,7 @@
+ #include <wayland-server-core.h>
+ #include <wlr/types/wlr_output.h>
+ #include <wlr/types/wlr_scene.h>
++#include <wlr/util/box.h>
+ 
+ #include "output.h"
+ #include "seat.h"
+@@ -93,6 +94,9 @@
+ {
+ 	struct wlr_box layout_box;
+ 	wlr_output_layout_get_box(view->server->output_layout, NULL, &layout_box);
++	if (wlr_box_empty(&layout_box)) {
++		output_deferred_box(view->server, &layout_box);
++	}
+ 
+ 	if (view_is_primary(view) || view_extends_output_layout(view, &layout_box)) {
+ 		view_maximize(view, &layout_box);
+@@ -145,6 +149,9 @@
+ 
+ 	wl_list_insert(&view->server->views, &view->link);
+ 	seat_set_focus(view->server->seat, view);
++
++	/* first client frame is in the scene: show it */
++	output_enable_deferred(view->server);
+ }
+ 
+ void
+diff -ruN a/cage-0.2.0/xdg_shell.c b/cage-0.2.0/xdg_shell.c
+--- cage-0.2.0-original/xdg_shell.c	2024-10-06 15:24:22.000000000 +0200
++++ cage-0.2.0/xdg_shell.c	2026-11-22 14:47:25.568000000 +0100
+@@ -11,9 +11,11 @@
+ #include <stdlib.h>
+ #include <wayland-server-core.h>
+ #include <wlr/types/wlr_scene.h>
++#include <wlr/util/box.h>
+ #include <wlr/types/wlr_xdg_shell.h>
+ #include <wlr/util/log.h>
+ 
++#include "output.h"
+ #include "server.h"
+ #include "view.h"
+ #include "xdg_shell.h"
+@@ -195,6 +197,9 @@
+ 	 */
+ 	struct wlr_box layout_box;
+ 	wlr_output_layout_get_box(xdg_shell_view->view.server->output_layout, NULL, &layout_box);
++	if (wlr_box_empty(&layout_box)) {
++		output_deferred_box(xdg_shell_view->view.server, &layout_box);
++	}
+ 	wlr_xdg_toplevel_set_size(xdg_shell_view->xdg_toplevel, layout_box.width, layout_box.height);
+ 
+ 	wlr_xdg_toplevel_set_fullscreen(xdg_shell_view->xdg_toplevel,
+@@ -229,7 +234,14 @@
+ 	}
+ 
+ 	/* When an xdg_surface performs an initial commit, the compositor must
+-	 * reply with a configure so the client can map the surface. */
++	 * reply with a configure so the client can map the surface. Schedule
++	 * it EXPLICITLY: the configure implicitly generated by the maximize
++	 * below is scheduled while the surface is still uninitialized and
++	 * never reaches the client, which then renders its first frame at
++	 * 0x0 and aborts (GTK 4.16: 'Unable to create Cairo image surface:
++	 * invalid value (typically too big)'). Mirrors upstream commits
++	 * 0f0c637a06 / 5f83b27d62 / 350e2ef8b9. */
++	wlr_xdg_surface_schedule_configure(xdg_shell_view->xdg_toplevel->base);
+ 	view_position(&xdg_shell_view->view);
+ }
+ 

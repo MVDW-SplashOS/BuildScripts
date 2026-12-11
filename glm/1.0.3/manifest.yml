@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "GLM"
+version: "1.0.3"
+
+# Build information
+build:
+  1:
+    script: "glm.sh"
+    patch: false

@@ -7,3 +7,7 @@ build:
   1:
     script: "libdrm.sh"
     patch: false
+  # desktop: + intel/amdgpu/radeon/nouveau backends (GPU drivers)
+  2:
+    script: "libdrm-hw.sh"
+    patch: false

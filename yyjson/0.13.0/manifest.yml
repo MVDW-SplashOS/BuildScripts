@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "yyjson"
+version: "0.13.0"
+
+# Build information
+build:
+  1:
+    script: "yyjson.sh"
+    patch: false

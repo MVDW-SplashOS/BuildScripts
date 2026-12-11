@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Linux_firmware"
+version: "20261019"
+
+# Build information
+build:
+  1:
+    script: "linux_firmware.sh"
+    patch: false

@@ -7,3 +7,6 @@ build:
   1:
     script: "cage.sh"
     patch: "xdg-shell-initial-configure-1.patch"
+  2:
+    script: "cage.sh"
+    patch: "splashos-defer-outputs-2.patch"

@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Libpciaccess"
+version: "0.18.1"
+
+# Build information
+build:
+  1:
+    script: "libpciaccess.sh"
+    patch: false

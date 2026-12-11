@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Spirv_headers"
+version: "1.4.363.0"
+
+# Build information
+build:
+  1:
+    script: "spirv_headers.sh"
+    patch: false

@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Splash Shell"
+version: "0.1.0"
+
+# Build information
+build:
+  1:
+    script: "splash_shell.sh"
+    patch: false

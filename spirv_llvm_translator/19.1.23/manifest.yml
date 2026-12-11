@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Spirv_llvm_translator"
+version: "19.1.23"
+
+# Build information
+build:
+  1:
+    script: "spirv_llvm_translator.sh"
+    patch: false

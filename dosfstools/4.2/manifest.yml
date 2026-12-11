@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Dosfstools"
+version: "4.2"
+
+# Build information
+build:
+  1:
+    script: "dosfstools.sh"
+    patch: false

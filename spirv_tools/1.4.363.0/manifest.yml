@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Spirv_tools"
+version: "1.4.363.0"
+
+# Build information
+build:
+  1:
+    script: "spirv_tools.sh"
+    patch: false

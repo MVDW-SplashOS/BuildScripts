@@ -1,0 +1,99 @@
+# SplashOS wlroots patch for the desktop (buildmode 2): the buildmode 1
+# CPU-renderer glFinish fix, plus WLR_DRM_KEEP_ACTIVE_CRTCS=1: keep a CRTC
+# that is already lit (the boot splash on fbdev) until the compositor
+# enables or disables that output itself (upstream switches it off right
+# after the first connector scan: black until cage's first frame).
+
+--- wlroots-0.18.2-original/backend/drm/drm.c	2024-12-11 23:59:09.000000000 +0100
++++ wlroots-0.18.2/backend/drm/drm.c	2026-11-24 18:35:36.816000000 +0100
+@@ -1353,6 +1353,14 @@
+ 		previous_match[i] = UNMATCHED;
+ 	}
+ 
++	// SplashOS: WLR_DRM_KEEP_ACTIVE_CRTCS=1 keeps the CRTC a connector was
++	// already lit with (the boot splash on fbdev) until the compositor
++	// enables or disables that output itself, instead of switching it off
++	// right at startup. cage with CAGE_DEFER_OUTPUTS=1 relies on this to
++	// keep the boot picture up until the greeter's first frame.
++	const char *keep_env = getenv("WLR_DRM_KEEP_ACTIVE_CRTCS");
++	bool keep_active = keep_env != NULL && strcmp(keep_env, "1") == 0;
++
+ 	size_t i = 0;
+ 	struct wlr_drm_connector *conn;
+ 	wl_list_for_each(conn, &drm->connectors, link) {
+@@ -1364,7 +1372,8 @@
+ 
+ 		// Only request a CRTC if the connected is currently enabled or it's the
+ 		// connector the user wants to enable
+-		bool want_crtc = conn == want_conn || conn->output.enabled;
++		bool want_crtc = conn == want_conn || conn->output.enabled ||
++			(keep_active && conn->crtc != NULL);
+ 
+ 		if (conn->status == DRM_MODE_CONNECTED && want_crtc) {
+ 			connector_constraints[i] = conn->possible_crtcs;
+
+--- wlroots-0.18.2-original/include/render/gles2.h	2024-12-11 23:59:09.000000000 +0100
++++ wlroots-0.18.2/include/render/gles2.h	2026-11-24 18:35:36.804000000 +0100
+@@ -47,6 +47,8 @@
+ 	struct wlr_drm_format_set shm_texture_formats;
+ 
+ 	const char *exts_str;
++	// SplashOS: CPU renderer (llvmpipe/softpipe): finish, don't just flush
++	bool finish_on_submit;
+ 	struct {
+ 		bool EXT_read_format_bgra;
+ 		bool KHR_debug;
+
+--- wlroots-0.18.2-original/render/gles2/pass.c	2024-12-11 23:59:09.000000000 +0100
++++ wlroots-0.18.2/render/gles2/pass.c	2026-11-24 18:35:36.804000000 +0100
+@@ -36,7 +36,11 @@
+ 		clock_gettime(CLOCK_MONOTONIC, &timer->cpu_end);
+ 	}
+ 
+-	glFlush();
++	if (renderer->finish_on_submit) {
++		glFinish();
++	} else {
++		glFlush();
++	}
+ 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+ 
+ 	pop_gles2_debug(renderer);
+
+--- wlroots-0.18.2-original/render/gles2/renderer.c	2024-12-11 23:59:09.000000000 +0100
++++ wlroots-0.18.2/render/gles2/renderer.c	2026-11-24 18:35:36.808000000 +0100
+@@ -5,6 +5,7 @@
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <time.h>
+ #include <unistd.h>
+ #include <wayland-server-protocol.h>
+@@ -539,6 +540,26 @@
+ 	wlr_log(WLR_INFO, "Using %s", glGetString(GL_VERSION));
+ 	wlr_log(WLR_INFO, "GL vendor: %s", glGetString(GL_VENDOR));
+ 	wlr_log(WLR_INFO, "GL renderer: %s", glGetString(GL_RENDERER));
++
++	// SplashOS: a CPU renderer (llvmpipe rasterizes on worker threads)
++	// attaches no kernel fence to the buffers it draws into, so after a mere
++	// glFlush() KMS (and virtio-gpu's transfer to the host) can scan out a
++	// half-drawn frame: stale rectangles that stay until the next redraw of
++	// that area. Wait for the frame instead. WLR_RENDERER_FINISH=0/1 forces.
++	{
++		const char *gl_renderer = (const char *)glGetString(GL_RENDERER);
++		renderer->finish_on_submit = gl_renderer != NULL &&
++			(strstr(gl_renderer, "llvmpipe") != NULL ||
++			strstr(gl_renderer, "softpipe") != NULL ||
++			strstr(gl_renderer, "swrast") != NULL);
++		const char *finish_env = getenv("WLR_RENDERER_FINISH");
++		if (finish_env != NULL && finish_env[0] != '\0') {
++			renderer->finish_on_submit = strcmp(finish_env, "1") == 0;
++		}
++		if (renderer->finish_on_submit) {
++			wlr_log(WLR_INFO, "CPU renderer: waiting for each frame (glFinish)");
++		}
++	}
+ 	wlr_log(WLR_INFO, "Supported GLES2 extensions: %s", exts_str);
+ 
+ 	if (!renderer->egl->exts.EXT_image_dma_buf_import) {

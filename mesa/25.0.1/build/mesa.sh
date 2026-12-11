@@ -1,5 +1,5 @@
-# mesa - meson build. Software rendering only: softpipe is the LLVM-free
-# gallium driver (llvmpipe would require an LLVM build). Wayland/EGL/GBM
+# mesa - meson build. Software rendering: llvmpipe (needs the llvm
+# package), softpipe as the last resort. Wayland/EGL/GBM
 # platform for cage + GTK; no GLX/X11, no vulkan, no hardware drivers.
 # python mako + pyyaml must be installed before (both are meson setup
 # hard requirements).
@@ -32,8 +32,9 @@ sed -i 's|pthread_cond_init(&dri2_sync->cond, &attr)|pthread_cond_init((pthread_
 meson setup build \
     --prefix=/usr \
     --buildtype=release \
-    -Dgallium-drivers=softpipe \
-    -Dllvm=disabled \
+    -Dgallium-drivers=llvmpipe,softpipe \
+    -Dllvm=enabled \
+    -Dshared-llvm=enabled \
     -Dplatforms=wayland \
     -Dglx=disabled \
     -Degl=enabled \

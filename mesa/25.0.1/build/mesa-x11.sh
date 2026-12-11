@@ -1,7 +1,17 @@
 # mesa, buildmode 2 (desktop-gnome): adds the X11 platform + GLX (Xwayland,
-# GTK3/X11 apps) and the virgl driver (virtio-gpu 3D in QEMU/KVM; the
-# kms_swrast/softpipe path stays the fallback). Still no LLVM, so no
-# llvmpipe/radeonsi yet. Mode 1 is the bootloader's Wayland-only build.
+# GTK3/X11 apps), the hardware GPU drivers and virgl (virtio-gpu 3D in
+# QEMU/KVM) - and, with LLVM (llvm package), llvmpipe: the fast CPU
+# renderer used when there is no GPU acceleration (softpipe stays as a last
+# resort). Mode 1 is the bootloader's Wayland-only build (llvmpipe only).
+#
+# GPU drivers (laptops/desktops of the last ~10+ years):
+#   iris      Intel Gen8+ (Broadwell .. Lunar Lake / Arc)
+#   crocus    Intel Gen4-7.5 (older, up to Haswell)
+#   radeonsi  AMD GCN and newer (needs LLVM with the AMDGPU target + libelf)
+#   r600      older AMD/ATI (HD 2000 - HD 6000)
+#   nouveau   NVIDIA (open driver)
+# Intel needs intel-clc (built here: clang + libclc + SPIRV-LLVM-Translator +
+# SPIRV-Tools packages) and libdrm buildmode 2 (intel/amdgpu/radeon/nouveau).
 # mesa - meson build. Software rendering only: softpipe is the LLVM-free
 # gallium driver (llvmpipe would require an LLVM build). Wayland/EGL/GBM
 # platform for cage + GTK; no GLX/X11, no vulkan, no hardware drivers.
@@ -36,8 +46,10 @@ sed -i 's|pthread_cond_init(&dri2_sync->cond, &attr)|pthread_cond_init((pthread_
 meson setup build-x11 \
     --prefix=/usr \
     --buildtype=release \
-    -Dgallium-drivers=softpipe,virgl \
-    -Dllvm=disabled \
+    -Dgallium-drivers=iris,crocus,radeonsi,r600,nouveau,llvmpipe,softpipe,virgl \
+    -Dintel-clc=enabled \
+    -Dllvm=enabled \
+    -Dshared-llvm=enabled \
     -Dplatforms=x11,wayland \
     -Dglx=dri \
     -Degl=enabled \
