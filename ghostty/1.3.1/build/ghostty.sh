@@ -35,6 +35,14 @@ Cflags: -I${includedir}
 EOF
 export PKG_CONFIG_PATH="$PWD/.pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
+# The HarfBuzz binding's ClusterLevel enum names
+# HB_BUFFER_CLUSTER_LEVEL_GRAPHEMES, new in HarfBuzz 11; the image has
+# 10.4. Ghostty itself only uses the .characters level, and every other
+# hb_ symbol it uses exists in 10.4: give the enum member its HarfBuzz 11
+# value (3) so the binding compiles against the older header.
+sed -i 's/= c\.HB_BUFFER_CLUSTER_LEVEL_GRAPHEMES,/= 3, \/\/ HB_BUFFER_CLUSTER_LEVEL_GRAPHEMES (HarfBuzz >= 11)/' pkg/harfbuzz/buffer.zig
+grep -q 'c\.HB_BUFFER_CLUSTER_LEVEL_GRAPHEMES' pkg/harfbuzz/buffer.zig && { echo "harfbuzz enum patch did not apply" >&2; exit 1; }
+
 export ZIG_GLOBAL_CACHE_DIR="$PWD/.zig-global-cache"
 export ZIG_LOCAL_CACHE_DIR="$PWD/.zig-local-cache"
 
