@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "zig"
+version: "0.15.2"
+
+# Build information
+build:
+  1:
+    script: "zig.sh"
+    patch: false

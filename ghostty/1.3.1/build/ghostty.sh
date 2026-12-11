@@ -1,0 +1,36 @@
+# Ghostty - the SplashOS terminal (GTK4/libadwaita, GPU rendered).
+# 1.3.x is the newest series for the image's GTK 4.16 / libadwaita 1.6
+# (1.4 needs GTK 4.18 + libadwaita 1.7) and builds with Zig 0.15.2.
+#
+# Offline: SourceStream's repack (zig_fetch in upstream-sources.yml) put
+# every Zig dependency into zig-cache/p, and --system makes zig build use
+# only that directory. The release tarball carries the prebuilt GTK
+# resources, so blueprint-compiler is not needed.
+#
+# --system links every dependency the image has dynamically; the ones it
+# does not have (glslang, spirv-cross, simdutf, highway, oniguruma) are
+# built from the vendored sources with -fno-sys. -Dcpu=baseline: generic
+# x86-64, not the build machine's CPU.
+#
+# Jobs: zig build runs one job per core; use SplashBuilder's -jN from
+# MAKEFLAGS like the other big C++ builds.
+jobs=$(printf '%s' "$MAKEFLAGS" | grep -oE -- '-j[0-9]+' | head -n1 | cut -c3-)
+[ -n "$jobs" ] || jobs=$(nproc)
+
+export ZIG_GLOBAL_CACHE_DIR="$PWD/.zig-global-cache"
+export ZIG_LOCAL_CACHE_DIR="$PWD/.zig-local-cache"
+
+zig build -j"$jobs" \
+    --prefix /usr \
+    --system "$PWD/zig-cache/p" \
+    -Doptimize=ReleaseFast \
+    -Dcpu=baseline \
+    -Dpie=true \
+    -Demit-docs=false \
+    -fno-sys=glslang \
+    -fno-sys=spirv-cross \
+    -fno-sys=simdutf \
+    -fno-sys=highway \
+    -fno-sys=oniguruma
+
+test -x /usr/bin/ghostty

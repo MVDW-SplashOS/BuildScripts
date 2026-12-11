@@ -16,7 +16,7 @@ sed 's|^ExecStart=greetd$|ExecStart=/usr/bin/greetd|' greetd.service \
     > /usr/lib/systemd/system/greetd.service
 chmod 644 /usr/lib/systemd/system/greetd.service
 
-# PAM: "greetd" for user logins (same stack as gdm-password), and
+# PAM: "greetd" for user logins (the plain system login stack), and
 # "greetd-greeter" for the greeter account (no password, like GDM's
 # gdm-launch-environment).
 cat > /etc/pam.d/greetd << "PAM"
@@ -24,12 +24,10 @@ auth     requisite      pam_nologin.so
 auth     required       pam_env.so
 auth     required       pam_succeed_if.so uid >= 1000 quiet
 auth     include        system-auth
-auth     optional       pam_gnome_keyring.so
 account  include        system-account
 password include        system-password
 session  required       pam_limits.so
 session  include        system-session
-session  optional       pam_gnome_keyring.so auto_start
 PAM
 
 cat > /etc/pam.d/greetd-greeter << "PAM"
