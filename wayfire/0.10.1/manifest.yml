@@ -6,4 +6,4 @@ version: "0.10.1"
 build:
   1:
     script: "wayfire.sh"
-    patch: "splashos-wlroots-cpu-finish-1.patch"
+    patch: "splashos-wayfire-1.patch"
