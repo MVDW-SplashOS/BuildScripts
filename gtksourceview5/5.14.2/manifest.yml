@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "gtksourceview5"
+version: "5.14.2"
+
+# Build information
+build:
+  1:
+    script: "gtksourceview5.sh"
+    patch: false
