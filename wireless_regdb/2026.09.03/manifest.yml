@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "wireless_regdb"
+version: "2026.09.03"
+
+# Build information
+build:
+  1:
+    script: "wireless_regdb.sh"
+    patch: false
