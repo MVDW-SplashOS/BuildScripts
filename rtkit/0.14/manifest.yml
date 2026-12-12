@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "rtkit"
+version: "0.14"
+
+# Build information
+build:
+  1:
+    script: "rtkit.sh"
+    patch: false
