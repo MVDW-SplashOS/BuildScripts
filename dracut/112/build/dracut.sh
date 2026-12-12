@@ -17,3 +17,9 @@
 
 make
 make install
+
+# Without sysusers the initramfs only gets the groups the systemd module
+# copies; tmpfiles there also needs systemd-journal (/run/log/journal).
+sed -i "/grep -s '^systemd-network:' .*etc\/group/{p;s/systemd-network/systemd-journal/}" \
+    /usr/lib/dracut/modules.d/10systemd/module-setup.sh
+grep -q "'^systemd-journal:'" /usr/lib/dracut/modules.d/10systemd/module-setup.sh

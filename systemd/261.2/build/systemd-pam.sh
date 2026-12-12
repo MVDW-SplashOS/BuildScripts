@@ -37,3 +37,9 @@ grep -q pam_systemd /etc/pam.d/system-session || cat >> /etc/pam.d/system-sessio
 session  required    pam_loginuid.so
 session  optional    pam_systemd.so
 PAMEOF
+
+# systemd calls pam_setcred() for user@.service. Its PAM file has no auth
+# stack, so PAM falls back to /etc/pam.d/other, which logs a pam_warn line at
+# every login. Deny explicitly instead (same result, nothing logged).
+grep -q '^auth' /etc/pam.d/systemd-user || \
+    echo 'auth     required   pam_deny.so' >> /etc/pam.d/systemd-user
