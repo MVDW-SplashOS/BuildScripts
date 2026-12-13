@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "sevenzip"
+version: "26.06"
+
+# Build information
+build:
+  1:
+    script: "sevenzip.sh"
+    patch: false
