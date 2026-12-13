@@ -15,6 +15,11 @@ install -v -d "$dest"
 cp -a Release/. "$dest/"
 cp -a Resources/. "$dest/"
 cp -a CMakeLists.txt cmake include libcef_dll CREDITS.html "$dest/"
+# splash_browser compiles CEF's C++ wrapper with these CMake settings, which
+# add -Werror: a newer GCC than CEF was tested with (GCC 16 here) warns
+# where it did not, and the browser would fail to build. Warnings stay on.
+sed -i '/^[[:space:]]*-Werror[[:space:]]/d' "$dest/cmake/cef_variables.cmake"
+! grep -q -- '-Werror ' "$dest/cmake/cef_variables.cmake"
 printf '{\n  "type": "minimal",\n  "name": "%s",\n  "sha1": "%s"\n}' "$name" "$sha1" > "$dest/archive.json"
 
 # Chromium's setuid sandbox helper (used where user namespaces are not)
