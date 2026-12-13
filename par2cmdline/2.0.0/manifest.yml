@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "par2cmdline"
+version: "2.0.0"
+
+# Build information
+build:
+  1:
+    script: "par2cmdline.sh"
+    patch: false
