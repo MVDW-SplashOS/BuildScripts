@@ -11,4 +11,5 @@ install -v -D -m755 b/g/7zz /usr/bin/7zz
 cd ../../../..
 install -v -D -m644 DOC/License.txt /usr/share/licenses/sevenzip/License.txt
 
-7zz i | head -3
+# it runs (no pipe into head: 7zz would die of SIGPIPE, and the build with it)
+7zz i > /dev/null && echo "7zz works"
