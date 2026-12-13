@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "yt_dlp_ejs"
+version: "0.9.0"
+
+# Build information
+build:
+  1:
+    script: "yt_dlp_ejs.sh"
+    patch: false

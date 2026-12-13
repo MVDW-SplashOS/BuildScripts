@@ -16,6 +16,11 @@ install -v -m755 target/release/splash-settings /usr/bin/splash-settings
 install -v -m755 target/release/splash-update /usr/bin/splash-update
 
 install -v -m644 data/com.splashos.Settings.desktop /usr/share/applications/com.splashos.Settings.desktop
+# D-Bus activation: apps open a panel of Settings over D-Bus (show-panel).
+# Older releases do not have the file.
+if [ -f data/com.splashos.Settings.service ]; then
+    install -v -m644 data/com.splashos.Settings.service /usr/share/dbus-1/services/com.splashos.Settings.service
+fi
 install -v -m644 data/com.splashos.update.policy /usr/share/polkit-1/actions/com.splashos.update.policy
 install -v -m644 data/50-splashos-settings.rules /usr/share/polkit-1/rules.d/50-splashos-settings.rules
 

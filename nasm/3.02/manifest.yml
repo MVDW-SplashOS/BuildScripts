@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "nasm"
+version: "3.02"
+
+# Build information
+build:
+  1:
+    script: "nasm.sh"
+    patch: false
