@@ -11,7 +11,7 @@
 # Its libcef.so needs nss and nspr (and the GTK/X11/ALSA/CUPS stack).
 # The version must match the cef crate in SplashBrowser's Cargo.toml.
 name="cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linux64_minimal.tar.bz2"
-sha1="efa8690905b9cd5406da1360280df1ac13c3e071"
+sha1="1dd95b999516149be4020d42b6c6603f749bdf40"
 dest=/usr/lib/cef
 
 rm -rf "$dest"
