@@ -1,13 +1,16 @@
-# CEF - the Chromium Embedded Framework, SplashBrowser's engine: Spotify's
-# official minimal build (cef-builds.spotifycdn.com) for Chromium
-# 158.0.8127.108. Nothing is compiled here: it goes to /usr/lib/cef in the
+# CEF - the Chromium Embedded Framework, SplashBrowser's engine: a minimal
+# build of CEF 158.0.7 (Chromium 158.0.8127.108) like Spotify's official one,
+# but with proprietary codecs (H.264, AAC) for protected video, built for
+# SplashBrowser and published on its releases (cef-158.0.7; build arguments
+# in the release notes). Widevine is not in it: Chromium downloads it per
+# user. Nothing is compiled here: it goes to /usr/lib/cef in the
 # layout the cef-dll-sys crate builds against (CEF_PATH) - Release and
 # Resources merged at the top, then the headers, the C++ wrapper sources and
 # archive.json - and splash_browser links its runtime files from there.
 # Its libcef.so needs nss and nspr (and the GTK/X11/ALSA/CUPS stack).
 # The version must match the cef crate in SplashBrowser's Cargo.toml.
 name="cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linux64_minimal.tar.bz2"
-sha1="8254a68ce46a6eff19c76ad964dcab5f5d50b02d"
+sha1="ed2fa696def168d55bc5d904f3c88b216be5f650"
 dest=/usr/lib/cef
 
 rm -rf "$dest"
