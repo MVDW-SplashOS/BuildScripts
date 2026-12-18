@@ -1,4 +1,4 @@
-# Tor, for SplashBrowser's Tor windows: the browser runs its own tor
+# Tor, for Surf's Tor windows: the browser runs its own tor
 # (its own data directory and ports, ended with the browser), so nothing
 # is enabled here and no system service runs. Needs libevent, openssl and
 # zlib; uses xz (lzma), zstd and libcap when there. No asciidoc: no man

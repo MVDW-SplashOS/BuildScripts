@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "surf_browser"
+version: "0.3.0"
+
+# Build information
+build:
+  1:
+    script: "surf_browser.sh"
+    patch: false
