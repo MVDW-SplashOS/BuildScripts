@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "libplacebo"
+version: "7.387.0"
+
+# Build information
+build:
+  1:
+    script: "libplacebo.sh"
+    patch: false
