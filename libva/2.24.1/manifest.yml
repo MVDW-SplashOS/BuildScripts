@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Libva"
+version: "2.24.1"
+
+# Build information
+build:
+  1:
+    script: "libva.sh"
+    patch: false

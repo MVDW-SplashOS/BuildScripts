@@ -10,6 +10,10 @@
 #   radeonsi  AMD GCN and newer (needs LLVM with the AMDGPU target + libelf)
 #   r600      older AMD/ATI (HD 2000 - HD 6000)
 #   nouveau   NVIDIA (open driver)
+# Video decoding on the GPU (VA-API, libva package) for AMD, nouveau and
+# virgl: VP9, AV1, H.264 and H.265. Decoders only, as in our FFmpeg: no
+# encoders for the patented ones. Intel's is a driver of its own
+# (intel_media_driver).
 # Intel needs intel-clc (built here: clang + libclc + SPIRV-LLVM-Translator +
 # SPIRV-Tools packages) and libdrm buildmode 2 (intel/amdgpu/radeon/nouveau).
 # mesa - meson build. Software rendering only: softpipe is the LLVM-free
@@ -56,6 +60,8 @@ meson setup build-x11 \
     -Dgbm=enabled \
     -Dgles1=disabled \
     -Dvulkan-drivers= \
+    -Dgallium-va=enabled \
+    -Dvideo-codecs=all_free,h264dec,h265dec \
     -Dglvnd=disabled \
     -Dbuild-tests=false
 
