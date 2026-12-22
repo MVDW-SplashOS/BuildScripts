@@ -1,5 +1,7 @@
 # splash-settings - SplashOS Settings (libadwaita): Wi-Fi & network,
-# Bluetooth, sound, appearance, date & time, system update, privacy, about.
+# Bluetooth, displays, sound, appearance, devices, date & time, system
+# update, privacy, about. The Displays page drives splash_shell's
+# splash-displays Wayfire plugin.
 # splash-update is its root helper (pkexec): it stages a downloaded system
 # image or patch and queues it on the boot manager partition, where the
 # Splash Boot Manager installs it at the next start.
@@ -23,6 +25,17 @@ if [ -f data/com.splashos.Settings.service ]; then
 fi
 install -v -m644 data/com.splashos.update.policy /usr/share/polkit-1/actions/com.splashos.update.policy
 install -v -m644 data/50-splashos-settings.rules /usr/share/polkit-1/rules.d/50-splashos-settings.rules
+
+# Devices page: its root helper, and what keeps switched off devices off at
+# boot (service) and when they are plugged in (udev rule). Older releases do
+# not have it.
+if [ -f target/release/splash-devices ]; then
+    install -v -m755 target/release/splash-devices /usr/bin/splash-devices
+    install -v -m644 data/com.splashos.devices.policy /usr/share/polkit-1/actions/com.splashos.devices.policy
+    install -v -m644 data/61-splashos-devices.rules /usr/lib/udev/rules.d/61-splashos-devices.rules
+    install -v -m644 data/splash-devices.service /usr/lib/systemd/system/splash-devices.service
+    systemctl enable splash-devices.service
+fi
 
 # where staged updates wait when /var is persistent (the data partition)
 install -v -d -m755 /var/lib/splashos/updates
