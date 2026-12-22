@@ -1,5 +1,5 @@
 # libplacebo - colour and HDR handling, for mpv, which does not build without
-# it. Only that part: SplashOS Media Player draws with mpv's own OpenGL
+# it. Only that part: SplashOS Media draws with mpv's own OpenGL
 # renderer, so libplacebo's Vulkan and OpenGL ones (which need submodules
 # the tarball does not have) stay out.
 meson setup build \

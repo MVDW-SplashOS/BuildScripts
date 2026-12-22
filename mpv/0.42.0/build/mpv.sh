@@ -1,4 +1,4 @@
-# mpv - only the library: libmpv plays the files of SplashOS Media Player.
+# mpv - only the library: libmpv plays the files of SplashOS Media.
 # Needs ffmpeg, libass, libplacebo, mesa (OpenGL/EGL), libva (decoding on the
 # GPU) and pipewire. No scripts: mpv wants Lua 5.1/5.2, the image has 5.4.
 meson setup build \
