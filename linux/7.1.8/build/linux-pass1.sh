@@ -64,6 +64,10 @@ make defconfig
 # - audio: the usual HDA codecs one by one (7.x split them), Intel SOF
 #   Skylake .. Panther Lake incl. SoundWire and DMIC machine drivers, AMD
 #   ACP (Renoir, Rembrandt, Phoenix) + SOF
+# - the HDA controller (SND_HDA_INTEL, =y in defconfig) is a MODULE like its
+#   codecs: built in, it probes before there is a root filesystem to load a
+#   codec module from, says "Cannot probe codecs, giving up" and never tries
+#   again -> no sound card at all, PipeWire only has its "Dummy Output"
 #
 # File systems of an installed SplashOS (the installer offers both):
 # - BTRFS_FS built in: the SplashOS root can be btrfs without an initramfs
@@ -172,6 +176,7 @@ CONFIG_USB_RTL8152=m
 CONFIG_USB_NET_CDCETHER=m
 CONFIG_BT=m
 CONFIG_BT_HCIBTUSB=m
+CONFIG_SND_HDA_INTEL=m
 CONFIG_SND_HDA_CODEC_REALTEK=m
 CONFIG_SND_HDA_CODEC_HDMI=m
 CONFIG_SND_HDA_GENERIC=m
@@ -384,8 +389,9 @@ for sym in CRC32 CRC64 FS_POSIX_ACL EXPORTFS LZ4_COMPRESS LZ4_DECOMPRESS LZ4HC_C
         exit 1
     }
 done
-# i915/r8169 must NOT be built in (firmware is only on the root filesystem)
-for sym in DRM_I915 R8169; do
+# i915/r8169 must NOT be built in (firmware is only on the root filesystem),
+# nor the HDA controller (its codec modules are only there as well)
+for sym in DRM_I915 R8169 SND_HDA_INTEL; do
     grep -q "^CONFIG_${sym}=m$" .config || {
         echo "FATAL: CONFIG_${sym} must be a module" >&2
         exit 1
