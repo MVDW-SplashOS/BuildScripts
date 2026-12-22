@@ -1,0 +1,85 @@
+--- a/src/settings.c
++++ b/src/settings.c
+@@ -104,6 +104,49 @@
+   return g_variant_new_uint32 (color_scheme);
+ }
+ 
++/* org.freedesktop.appearance accent-color: sRGB, 0 to 1. The colors are
++ * libadwaita's. "none" (a SplashOS addition to the schema) is a neutral
++ * gray: SplashAdwaita shows it as it is, other libadwaitas as slate. */
++static GVariant *
++get_accent_color (void)
++{
++  static const struct {
++    const char *name;
++    guint32 rgb;
++  } colors[] = {
++    { "blue", 0x3584e4 },
++    { "teal", 0x2190a4 },
++    { "green", 0x3a944a },
++    { "yellow", 0xc88800 },
++    { "orange", 0xed5b00 },
++    { "red", 0xe62d42 },
++    { "pink", 0xd56199 },
++    { "purple", 0x9141ac },
++    { "slate", 0x6f8396 },
++    { "none", 0x767676 },
++  };
++  SettingsBundle *bundle = g_hash_table_lookup (settings, "org.gnome.desktop.interface");
++
++  if (bundle && g_settings_schema_has_key (bundle->schema, "accent-color"))
++    {
++      g_autofree char *name = g_settings_get_string (bundle->settings, "accent-color");
++      gsize i;
++
++      for (i = 0; i < G_N_ELEMENTS (colors); ++i)
++        {
++          guint32 rgb = colors[i].rgb;
++
++          if (strcmp (name, colors[i].name) == 0)
++            return g_variant_new ("(ddd)",
++                                  ((rgb >> 16) & 0xff) / 255.0,
++                                  ((rgb >> 8) & 0xff) / 255.0,
++                                  (rgb & 0xff) / 255.0);
++        }
++    }
++
++  return g_variant_new ("(ddd)", -1.0, -1.0, -1.0); /* No preference */
++}
++
+ static GVariant *
+ get_contrast_value ()
+ {
+@@ -170,6 +213,7 @@
+       g_variant_dict_init (&dict, NULL);
+       g_variant_dict_insert_value (&dict, "color-scheme", get_color_scheme ());
+       g_variant_dict_insert_value (&dict, "contrast", get_contrast_value ());
++      g_variant_dict_insert_value (&dict, "accent-color", get_accent_color ());
+ 
+       g_variant_builder_add (builder, "{s@a{sv}}", "org.freedesktop.appearance", g_variant_dict_end (&dict));
+     }
+@@ -213,6 +257,12 @@
+ 						 g_variant_new ("(v)", get_contrast_value ()));
+ 	  return TRUE;
+ 	}
++      else if (strcmp (arg_key, "accent-color") == 0)
++        {
++          g_dbus_method_invocation_return_value (invocation,
++                                                 g_variant_new ("(v)", get_accent_color ()));
++          return TRUE;
++        }
+     }
+   else if (strcmp (arg_namespace, "org.gnome.desktop.interface") == 0 &&
+            strcmp (arg_key, "enable-animations") == 0)
+@@ -284,6 +334,11 @@
+     xdp_impl_settings_emit_setting_changed (user_data->self,
+                                             "org.freedesktop.appearance", key,
+                                             g_variant_new ("v", get_color_scheme ()));
++  if (strcmp (user_data->namespace, "org.gnome.desktop.interface") == 0 &&
++      strcmp (key, "accent-color") == 0)
++    xdp_impl_settings_emit_setting_changed (user_data->self,
++                                            "org.freedesktop.appearance", key,
++                                            g_variant_new ("v", get_accent_color ()));
+   if (strcmp (user_data->namespace, "org.gnome.desktop.a11y.interface") == 0 &&
+       strcmp (key, "high-contrast") == 0 &&
+       g_variant_is_of_type (new_value, G_VARIANT_TYPE_BOOLEAN))
