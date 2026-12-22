@@ -46,4 +46,5 @@ password    required        pam_deny.so
 session     required        pam_warn.so
 session     required        pam_deny.so
 PAMEOF
-chmod -v 4755 /usr/sbin/unix_chkpwd
+# checks the password of the user who runs it, which needs /etc/shadow
+chmod -v 4755 /usr/sbin/unix_chkpwd # NOSONAR: setuid by design

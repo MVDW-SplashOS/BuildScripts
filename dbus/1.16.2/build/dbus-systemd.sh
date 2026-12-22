@@ -22,7 +22,7 @@ ln -sfv /etc/machine-id /var/lib/dbus
 # ninja install sets these when run as root; make sure, since a missing
 # setuid bit on the launch helper breaks bus activation of system services.
 chown -v root:messagebus /usr/libexec/dbus-daemon-launch-helper
-chmod -v 4750 /usr/libexec/dbus-daemon-launch-helper
+chmod -v 4750 /usr/libexec/dbus-daemon-launch-helper # NOSONAR: setuid by design, only messagebus may run it
 
 # dbus.socket is pulled in via sockets.target.wants installed under
 # /usr/lib/systemd/system by the build; enable explicitly as well so the

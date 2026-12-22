@@ -16,4 +16,4 @@ ninja -C build
 ninja -C build install
 
 # fusermount3 must be setuid root so unprivileged users can mount.
-chmod u+s /usr/bin/fusermount3
+chmod u+s /usr/bin/fusermount3 # NOSONAR: setuid by design

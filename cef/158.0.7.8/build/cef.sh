@@ -28,9 +28,10 @@ sed -i '/^[[:space:]]*-Werror[[:space:]]/d' "$dest/cmake/cef_variables.cmake"
 ! grep -q -- '-Werror ' "$dest/cmake/cef_variables.cmake"
 printf '{\n  "type": "minimal",\n  "name": "%s",\n  "sha1": "%s"\n}' "$name" "$sha1" > "$dest/archive.json"
 
-# Chromium's setuid sandbox helper (used where user namespaces are not)
+# Chromium's sandbox helper, not setuid: it is only for kernels without user
+# namespaces, and SplashOS has them (Flatpak needs them too)
 chown root:root "$dest/chrome-sandbox"
-chmod 4755 "$dest/chrome-sandbox"
+chmod 755 "$dest/chrome-sandbox"
 
 install -v -D -m644 CREDITS.html /usr/share/licenses/cef/CREDITS.html
 test -f "$dest/libcef.so" && test -f "$dest/icudtl.dat" && test -d "$dest/locales"
