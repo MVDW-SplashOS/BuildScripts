@@ -26,6 +26,13 @@ fi
 install -v -m644 data/com.splashos.update.policy /usr/share/polkit-1/actions/com.splashos.update.policy
 install -v -m644 data/50-splashos-settings.rules /usr/share/polkit-1/rules.d/50-splashos-settings.rules
 
+# Accounts: apps ask this service for the account of Settings -> Accounts.
+# Older releases do not have it.
+if [ -f target/release/splash-accounts ]; then
+    install -v -m755 target/release/splash-accounts /usr/bin/splash-accounts
+    install -v -m644 data/com.splashos.Accounts.service /usr/share/dbus-1/services/com.splashos.Accounts.service
+fi
+
 # Devices page: its root helper, and what keeps switched off devices off at
 # boot (service) and when they are plugged in (udev rule). Older releases do
 # not have it.
