@@ -18,6 +18,9 @@ install -v -m755 target/release/splash-settings /usr/bin/splash-settings
 install -v -m755 target/release/splash-update /usr/bin/splash-update
 
 install -v -m644 data/com.splashos.Settings.desktop /usr/share/applications/com.splashos.Settings.desktop
+if [ -f data/com.splashos.Settings.svg ]; then
+    install -v -D -m644 data/com.splashos.Settings.svg /usr/share/icons/hicolor/scalable/apps/com.splashos.Settings.svg
+fi
 # D-Bus activation: apps open a panel of Settings over D-Bus (show-panel).
 # Older releases do not have the file.
 if [ -f data/com.splashos.Settings.service ]; then

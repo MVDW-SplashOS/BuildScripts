@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "adwaita_fonts"
+version: "49.0"
+
+# Build information
+build:
+  1:
+    script: "adwaita_fonts.sh"
+    patch: false

@@ -14,6 +14,8 @@
 #    motion and tablet tools: upstream only listens to relative motion
 #    (connecting that handler twice), so a VM's tablet pointer (QEMU, GNOME
 #    Boxes) never reached the corner.
+# 4. animate plugin: windows open and close from 92% of their size, as in
+#    GNOME and macOS, instead of from a third.
 diff -ruN wayfire-0.10.1/subprojects/wlroots/include/render/gles2.h ../src/wayfire-0.10.1/subprojects/wlroots/include/render/gles2.h
 --- wayfire-0.10.1-original/subprojects/wlroots/include/render/gles2.h	2025-09-21 23:03:29.000000000 +0200
 +++ wayfire-0.10.1/subprojects/wlroots/include/render/gles2.h	2026-11-24 18:34:54.932000000 +0100
@@ -334,3 +336,14 @@ diff -ruN wayfire-0.10.1-original/src/core/seat/hotspot-manager.cpp wayfire-0.10
  
      on_touch_motion = [=] (wf::post_input_event_signal<wlr_touch_motion_event> *ev)
      {
+--- wayfire-0.10.1-original/plugins/animate/basic_animations.hpp
++++ wayfire-0.10.1/plugins/animate/basic_animations.hpp
+@@ -82,7 +82,7 @@ class zoom_animation : public fade_animation::animation_base_t
+         this->progression.alpha = wf::animation::timed_transition_t(
+             this->progression, 0, 1);
+         this->progression.zoom = wf::animation::timed_transition_t(
+-            this->progression, 1. / 3, 1);
++            this->progression, 0.92, 1);
+         this->progression.offset_x = wf::animation::timed_transition_t(
+             this->progression, 0, 0);
+         this->progression.offset_y = wf::animation::timed_transition_t(
