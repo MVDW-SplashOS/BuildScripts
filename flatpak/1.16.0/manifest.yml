@@ -6,4 +6,4 @@ version: "1.16.0"
 build:
   1:
     script: "flatpak.sh"
-    patch: false
+    patch: "splashos-commands-1.patch"

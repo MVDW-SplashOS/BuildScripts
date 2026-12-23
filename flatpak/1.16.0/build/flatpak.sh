@@ -39,3 +39,23 @@ meson setup build \
 
 ninja -C build
 ninja -C build install
+
+# The commands of installed apps (splashos-commands-1.patch) in the PATH. They
+# come before the system's: the trigger leaves the system's own names alone,
+# except for build tools, where the installed one should win. The last two are
+# where "cargo install" and "go install" put programs.
+cat > /etc/profile.d/flatpak-commands.sh << "EOF"
+for dir in /var/lib/flatpak/commands "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/commands" "$HOME/.local/bin"; do
+    case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH" ;; esac
+done
+for dir in "$HOME/.cargo/bin" "$HOME/go/bin"; do
+    case ":$PATH:" in *":$dir:"*) ;; *) PATH="$PATH:$dir" ;; esac
+done
+export PATH
+unset dir
+EOF
+# the same for what systemd starts in the user's session
+install -dv /usr/lib/environment.d
+cat > /usr/lib/environment.d/60-flatpak-commands.conf << "EOF"
+PATH=$HOME/.local/bin:$HOME/.local/share/flatpak/commands:/var/lib/flatpak/commands:${PATH:-/usr/bin:/usr/sbin}:$HOME/.cargo/bin:$HOME/go/bin
+EOF
