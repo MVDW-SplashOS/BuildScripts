@@ -6,7 +6,7 @@ version: "25.0.1"
 build:
   1:
     script: "mesa.sh"
-    patch: "splashos-kms-swrast-map-1.patch"
+    patch: false
   2:
     script: "mesa-x11.sh"
-    patch: "splashos-kms-swrast-map-1.patch"
+    patch: false
