@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "libvpx"
+version: "1.17.0"
+
+# Build information
+build:
+  1:
+    script: "libvpx.sh"
+    patch: false

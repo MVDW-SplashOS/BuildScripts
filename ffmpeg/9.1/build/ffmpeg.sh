@@ -3,7 +3,8 @@
 # tool and libraries for other programs. Shared libraries, the native
 # decoders, demuxers and muxers (enough to join, cut and convert between
 # containers), plus what the image has: GnuTLS for https inputs, Vorbis,
-# libdrm, dav1d for AV1 (FFmpeg cannot decode that without a graphics card). No patent-encumbered encoders (x264/x265) and no nonfree parts.
+# libdrm, dav1d for AV1 (FFmpeg cannot decode that without a graphics card), and
+# libvpx to write VP8 (splash-shell's screen recordings). No patent-encumbered encoders (x264/x265) and no nonfree parts.
 ./configure --prefix=/usr \
     --enable-shared \
     --disable-static \
@@ -13,6 +14,7 @@
     --enable-libvorbis \
     --enable-libdrm \
     --enable-libdav1d \
+    --enable-libvpx \
     --disable-debug \
     --disable-doc \
     --enable-pic \
