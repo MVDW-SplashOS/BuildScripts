@@ -22,6 +22,7 @@ install -v -m755 target/release/splash-shell /usr/bin/splash-shell
 install -v -m755 data/splash-session /usr/bin/splash-session
 install -v -D -m644 data/wayfire.ini /usr/share/splashos/wayfire.ini
 install -v -D -m644 data/render-env /usr/share/splashos/render-env
+install -v -D -m644 data/settings/com.splashos.Shell.json /usr/share/splashos/settings/com.splashos.Shell.json
 install -v -D -m644 data/splashos.desktop /usr/share/wayland-sessions/splashos.desktop
 
 # Daily background: splash-shell --update-wallpaper as the greeter user
