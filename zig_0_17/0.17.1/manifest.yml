@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "zig_0_17"
+version: "0.17.1"
+
+# Build information
+build:
+  1:
+    script: "zig_0_17.sh"
+    patch: false
