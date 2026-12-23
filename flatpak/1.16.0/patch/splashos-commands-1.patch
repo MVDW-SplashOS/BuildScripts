@@ -2,7 +2,8 @@ SplashOS: apps are commands.
 
 - triggers/commands.trigger fills <installation>/commands after every change,
   so "chromium" starts org.chromium.Chromium and "gcc" runs GCC from the app
-  that has it. The recipe puts the folder in the PATH.
+  that has it. The recipe puts the folder in the PATH. Tools like htop and
+  ssh start outside of the sandbox (unsandboxed=true).
 - "flatpak run chromium" takes the short name too, also in scripts. After
   downstream-patches/flatpak/1.17.3/flatpak_run_fuzzy_name.patch, which only
   worked in a terminal and with one branch installed.
@@ -97,7 +98,7 @@ new file mode 100755
 index 0000000..91526ed
 --- /dev/null
 +++ b/triggers/commands.trigger
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,110 @@
 +#!/bin/sh
 +# Makes the installed apps commands: "chromium" starts org.chromium.Chromium.
 +#
@@ -112,6 +113,14 @@ index 0000000..91526ed
 +# What the system itself has stays what it is, so no app can pose as sudo or
 +# ls. Only the build tools below may be replaced, and only by an app that
 +# declares them.
++#
++# Some tools are of no use in a sandbox: one that shows the processes of the
++# computer, a terminal multiplexer, ssh. With
++#   [X-SplashOS]  unsandboxed=true
++# a declared command is files/commands/NAME of the app, started by itself.
++# Only for an app that may run anything outside of the sandbox anyway, by its
++# permission to talk to org.freedesktop.Flatpak, which flatpak and the Store
++# show; when that is taken away (flatpak override), it stays in the sandbox.
 +[ -d "$1/app" ] || exit 0
 +new="$1/.commands.new"
 +rm -rf "$new" && mkdir -p "$new/all" "$new/want" || exit 1
@@ -145,14 +154,19 @@ index 0000000..91526ed
 +    id="${app##*/}"
 +    meta="$app/current/active/metadata"
 +    [ -f "$meta" ] || continue
-+    program='' declared='' group=''
++    program='' declared='' group='' free='' may=''
 +    while IFS= read -r line || [ -n "$line" ]; do
 +        case "$line" in
 +            '['*) group="$line" ;;
 +            command=*) [ "$group" = '[Application]' ] && program="${line#*=}" ;;
 +            commands=*) [ "$group" = '[X-SplashOS]' ] && declared="${line#*=}" ;;
++            unsandboxed=true) [ "$group" = '[X-SplashOS]' ] && free=1 ;;
++            org.freedesktop.Flatpak=talk) [ "$group" = '[Session Bus Policy]' ] && may=1 ;;
 +        esac
 +    done < "$meta"
++    if [ "$free$may" = 11 ] && ! grep -qs '^org\.freedesktop\.Flatpak=\(none\|see\)' "$1/overrides/$id" "$1/overrides/global"; then
++        : > "$new/free:$id"
++    fi
 +
 +    set -f; IFS=';'
 +    for name in $declared; do want 1 "$name" "$id"; done
@@ -180,6 +194,8 @@ index 0000000..91526ed
 +            for id in $ids; do echo "echo '  flatpak run $id' >&2"; done
 +            echo 'exit 126'
 +        } > "$new/all/$name"
++    elif [ -e "$new/free:$ids" ] && [ -x "$1/app/$ids/current/active/files/commands/$name" ]; then
++        printf '#!/bin/sh\nexec "%s" "$@"\n' "$1/app/$ids/current/active/files/commands/$name" > "$new/all/$name"
 +    elif [ "$rank" = 1 ]; then
 +        printf '#!/bin/sh\nexec /usr/bin/flatpak run --command=%s %s "$@"\n' "$name" "$ids" > "$new/all/$name"
 +    else
