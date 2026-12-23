@@ -44,5 +44,14 @@ if [ -f target/release/splash-devices ]; then
     systemctl enable splash-devices.service
 fi
 
+# Accounts page: the root helper for who can log in, and the service that puts
+# the accounts back at boot (/etc is volatile). Older releases do not have it.
+if [ -f target/release/splash-users ]; then
+    install -v -m755 target/release/splash-users /usr/bin/splash-users
+    install -v -m644 data/com.splashos.users.policy /usr/share/polkit-1/actions/com.splashos.users.policy
+    install -v -m644 data/splash-users.service /usr/lib/systemd/system/splash-users.service
+    systemctl enable splash-users.service
+fi
+
 # where staged updates wait when /var is persistent (the data partition)
 install -v -d -m755 /var/lib/splashos/updates
