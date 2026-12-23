@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "sof_firmware"
+version: "2026.09.2"
+
+# Build information
+build:
+  1:
+    script: "sof_firmware.sh"
+    patch: false
