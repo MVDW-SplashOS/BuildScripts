@@ -2,6 +2,11 @@
 # CUPS .drv file. The Python tools (hp-setup, hp-toolbox), the `hp`
 # backend, scanning and fax are not built; CUPS's own usb/ipp/socket
 # backends drive the printers. No Python/Qt/SANE/net-snmp needed.
+# Without libImageProcessor: HP ships that as a binary only, make install does
+# not install it here, and hpcups does not start when it is linked to it. The
+# option leaves out the calls, the Makefile links it all the same.
+sed -i 's/ -lImageProcessor / /' Makefile.in
+
 # configure saves SAVE_CPPFLAGS but restores CFLAGS="$save_CFLAGS", which
 # is never set, so whatever CFLAGS we pass is wiped. Save it properly.
 sed -i 's/^SAVE_CPPFLAGS="\$CPPFLAGS"$/&; save_CFLAGS="$CFLAGS"/' configure
@@ -26,6 +31,7 @@ CFLAGS="${CFLAGS:--O2 -g} -std=gnu17 -fpermissive" \
     --disable-dbus-build \
     --disable-pp-build \
     --disable-doc-build \
+    --disable-imageProcessor-build \
     --disable-qt5 \
     --disable-qt4 \
     --disable-policykit \
@@ -35,3 +41,6 @@ CFLAGS="${CFLAGS:--O2 -g} -std=gnu17 -fpermissive" \
 
 make
 make install
+
+# a filter that misses a library only fails when somebody prints
+if ldd /usr/lib/cups/filter/hpcups | grep "not found"; then false; fi
