@@ -16,3 +16,5 @@ cmake -S . -B build -G Ninja \
 ninja -C build
 ninja -C build install
 test -f /usr/lib/dri/iHD_drv_video.so
+# It always compiles with -g: 551 MB with the debug info, 23 MB without.
+strip --strip-unneeded /usr/lib/dri/iHD_drv_video.so
