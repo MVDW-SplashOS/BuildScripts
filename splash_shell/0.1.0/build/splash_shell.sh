@@ -23,6 +23,11 @@ install -v -m755 data/splash-session /usr/bin/splash-session
 install -v -D -m644 data/wayfire.ini /usr/share/splashos/wayfire.ini
 install -v -D -m644 data/render-env /usr/share/splashos/render-env
 install -v -D -m644 data/settings/com.splashos.Shell.json /usr/share/splashos/settings/com.splashos.Shell.json
+# Defaults of the keyboard and touchpad settings. Older releases do not have it.
+if [ -f data/10_splashos-input.gschema.override ]; then
+    install -v -D -m644 data/10_splashos-input.gschema.override /usr/share/glib-2.0/schemas/10_splashos-input.gschema.override
+    glib-compile-schemas /usr/share/glib-2.0/schemas
+fi
 install -v -D -m644 data/splashos.desktop /usr/share/wayland-sessions/splashos.desktop
 
 # Daily background: splash-shell --update-wallpaper as the greeter user
