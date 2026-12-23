@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Splash_registry"
+version: "0.1.0"
+
+# Build information
+build:
+  1:
+    script: "splash_registry.sh"
+    patch: false
