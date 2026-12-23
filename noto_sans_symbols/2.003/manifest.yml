@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "noto_sans_symbols"
+version: "2.003"
+
+# Build information
+build:
+  1:
+    script: "noto_sans_symbols.sh"
+    patch: false

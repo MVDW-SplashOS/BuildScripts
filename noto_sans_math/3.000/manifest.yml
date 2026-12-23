@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "noto_sans_math"
+version: "3.000"
+
+# Build information
+build:
+  1:
+    script: "noto_sans_math.sh"
+    patch: false
