@@ -1,0 +1,43 @@
+# SplashOS mesa patch (buildmodes 1 and 2): without a GPU, keep a KMS dumb
+# buffer mapped until it is destroyed. llvmpipe maps and unmaps the screen
+# around every scene (each switch of framebuffer: several times per frame
+# with a blur behind the windows). Upstream really unmapped it, so the kernel
+# faulted in the 14 MB of a 2560x1361 screen again each time. In a headless
+# Wayfire with two blurred windows this halves the time in the kernel.
+
+--- mesa-25.0.1-original/src/gallium/winsys/sw/kms-dri/kms_dri_sw_winsys.c	2026-12-23 18:13:56.247115909 +0100
++++ mesa-25.0.1/src/gallium/winsys/sw/kms-dri/kms_dri_sw_winsys.c	2026-12-23 18:13:56.310761760 +0100
+@@ -238,6 +238,11 @@
+       DEBUG_PRINT("KMS-DEBUG: leaked map buffer %u\n", kms_sw_dt->handle);
+    }
+ 
++   if (kms_sw_dt->mapped != MAP_FAILED)
++      munmap(kms_sw_dt->mapped, kms_sw_dt->size);
++   if (kms_sw_dt->ro_mapped != MAP_FAILED)
++      munmap(kms_sw_dt->ro_mapped, kms_sw_dt->size);
++
+    memset(&destroy_req, 0, sizeof destroy_req);
+    destroy_req.handle = kms_sw_dt->handle;
+    drmIoctl(kms_sw->fd, DRM_IOCTL_MODE_DESTROY_DUMB, &destroy_req);
+@@ -388,17 +393,10 @@
+       return;
+    }
+ 
+-   DEBUG_PRINT("KMS-DEBUG: unmapped buffer %u (was %p)\n", kms_sw_dt->handle, kms_sw_dt->mapped);
+-   DEBUG_PRINT("KMS-DEBUG: unmapped buffer %u (was %p)\n", kms_sw_dt->handle, kms_sw_dt->ro_mapped);
+-
+-   if (kms_sw_dt->mapped != MAP_FAILED) {
+-      munmap(kms_sw_dt->mapped, kms_sw_dt->size);
+-      kms_sw_dt->mapped = MAP_FAILED;
+-   }
+-   if (kms_sw_dt->ro_mapped != MAP_FAILED) {
+-      munmap(kms_sw_dt->ro_mapped, kms_sw_dt->size);
+-      kms_sw_dt->ro_mapped = MAP_FAILED;
+-   }
++   /* SplashOS: keep the mapping until the buffer is destroyed. llvmpipe maps
++    * and unmaps the target around every scene, several times per frame when
++    * a compositor blurs; unmapping here made the kernel fault in every page
++    * of the screen again each time. */
+    mtx_unlock(&kms_sw_dt->map_lock);
+ }
+ 
