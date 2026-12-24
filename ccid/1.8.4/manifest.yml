@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "ccid"
+version: "1.8.4"
+
+# Build information
+build:
+  1:
+    script: "ccid.sh"
+    patch: false
