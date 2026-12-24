@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "flatpak"
+version: "1.18.6"
+
+# Build information
+build:
+  1:
+    script: "flatpak.sh"
+    patch: "splashos-commands-1.patch"

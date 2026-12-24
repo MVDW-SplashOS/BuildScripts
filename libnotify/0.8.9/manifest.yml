@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "libnotify"
+version: "0.8.9"
+
+# Build information
+build:
+  1:
+    script: "libnotify.sh"
+    patch: false

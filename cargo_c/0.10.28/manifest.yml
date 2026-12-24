@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "cargo_c"
+version: "0.10.28"
+
+# Build information
+build:
+  1:
+    script: "cargo_c.sh"
+    patch: false

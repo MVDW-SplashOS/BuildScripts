@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "jq"
+version: "1.8.2"
+
+# Build information
+build:
+  1:
+    script: "jq.sh"
+    patch: false

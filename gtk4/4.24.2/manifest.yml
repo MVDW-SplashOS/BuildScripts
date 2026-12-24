@@ -1,0 +1,12 @@
+# Basic package metadata
+package: "Gtk4"
+version: "4.24.2"
+
+# Build information
+build:
+  1:
+    script: "gtk4.sh"
+    patch: false
+  2:
+    script: "gtk4-gnome.sh"
+    patch: false

@@ -1,0 +1,12 @@
+# Basic package metadata
+package: "Cairo"
+version: "1.18.6"
+
+# Build information
+build:
+  1:
+    script: "cairo.sh"
+    patch: false
+  2:
+    script: "cairo-x11.sh"
+    patch: false

@@ -1,0 +1,345 @@
+# SplashOS wayfire patch (buildmode 1).
+#
+# 1. Bundled wlroots 0.20: with a CPU renderer (llvmpipe, softpipe) end
+#    every render pass with glFinish() instead of glFlush() - llvmpipe puts
+#    no kernel fence on the buffer, so KMS could scan out a half-drawn frame
+#    (stale rectangles). WLR_RENDERER_FINISH=0/1 overrides.
+# 2. blur plugin: blur only behind pixels that are at least half opaque
+#    (SplashOS's frosted glass surfaces), not behind window shadows.
+#    Liquid glass ([blur] glass, 0 = off): the background is bent and clear
+#    in a 14px rim along the edge of a translucent surface, and clear all
+#    over where the surface is below half opacity. SplashAdwaita's
+#    _splashos.scss has the opacities.
+# 3. Hotspots (the Activities hot corner) also follow absolute pointer
+#    motion and tablet tools: upstream only listens to relative motion
+#    (connecting that handler twice), so a VM's tablet pointer (QEMU, GNOME
+#    Boxes) never reached the corner.
+# 4. animate plugin: windows open and close from 92% of their size, as in
+#    GNOME and macOS, instead of from a third.
+--- a/metadata/blur.xml
++++ b/metadata/blur.xml
+@@ -59,6 +59,13 @@
+ 			<min>0.1</min>
+ 			<max>10.0</max>
+ 		</option>
++		<option name="glass" type="double">
++			<_short>Liquid glass</_short>
++			<_long>How much the rim of a translucent surface bends what is behind it. Surfaces below half opacity are clear, the others frosted. 0: only frosted, no clear parts.</_long>
++			<default>1.0</default>
++			<min>0.0</min>
++			<max>3.0</max>
++		</option>
+ 		<!-- Box -->
+ 		<option name="box_offset" type="double">
+ 			<_short>Box offset</_short>
+--- a/plugins/animate/basic_animations.hpp
++++ b/plugins/animate/basic_animations.hpp
+@@ -82,7 +82,7 @@
+         this->progression.alpha = wf::animation::timed_transition_t(
+             this->progression, 0, 1);
+         this->progression.zoom = wf::animation::timed_transition_t(
+-            this->progression, 1. / 3, 1);
++            this->progression, 0.92, 1);
+         this->progression.offset_x = wf::animation::timed_transition_t(
+             this->progression, 0, 0);
+         this->progression.offset_y = wf::animation::timed_transition_t(
+--- a/plugins/blur/blur-base.cpp
++++ b/plugins/blur/blur-base.cpp
+@@ -39,6 +39,11 @@
+ uniform float alpha_threshold;
+ uniform float alpha_exponent;
+ uniform sampler2D bg_texture;
++// SplashOS: liquid glass
++uniform sampler2D sharp_texture;
++uniform mat4 background_uv_matrix;
++uniform vec2 view_size;
++uniform float glass;
+ 
+ varying highp vec2 uvpos[2];
+ 
+@@ -50,12 +55,95 @@
+     return mix(intensity, rgb, adjustment);
+ }
+ 
++// SplashOS: the width of the bent rim, in logical pixels
++const float RIM = 14.0;
++
++bool covered(vec2 uv)
++{
++    // what touches the end of the surface goes on there: no rim
++    return get_pixel(clamp(uv, 0.002, 0.998)).a > 0.36;
++}
++
++// how near the edge of the glass is in this direction: 1/distance, 0 from
++// RIM on. Four samples in the middle of a surface, more only at its rim.
++float nearness(vec2 dir)
++{
++    if (covered(uvpos[0] + dir * RIM / view_size))
++    {
++        return 0.0;
++    }
++
++    float lo = 0.0;
++    float hi = RIM;
++    for (int i = 0; i < 5; i++)
++    {
++        float mid = 0.5 * (lo + hi);
++        if (covered(uvpos[0] + dir * mid / view_size))
++        {
++            lo = mid;
++        } else
++        {
++            hi = mid;
++        }
++    }
++
++    return 1.0 / max(hi, 0.5) - 1.0 / RIM;
++}
++
++vec3 behind(sampler2D tex, vec2 shift)
++{
++    vec2 uv = uvpos[0] + shift / view_size;
++    return texture2D(tex, (background_uv_matrix * vec4(uv - 0.5, 0.0, 1.0)).xy + 0.5).rgb;
++}
++
++// The blurred background is the frosted glass. A rim around it, and all of a
++// surface below half opacity, is liquid: clear, and bent like a lens.
++vec3 liquid(vec3 frosted, float alpha)
++{
++    vec2 n = vec2(nearness(vec2(1.0, 0.0)) - nearness(vec2(-1.0, 0.0)),
++        nearness(vec2(0.0, 1.0)) - nearness(vec2(0.0, -1.0)));
++    float near = length(n);
++    float t = 0.0;
++    vec2 inward = vec2(0.0);
++    if (near > 0.0)
++    {
++        // exact for a straight edge at any angle, close for round corners
++        t = clamp(1.0 - 1.0 / (near + 1.0 / RIM) / RIM, 0.0, 1.0);
++        inward = -n / near;
++    }
++
++    float thin  = (1.0 - smoothstep(0.48, 0.56, alpha)) * min(glass, 1.0);
++    float clear = max((0.5 + 0.35 * thin) * smoothstep(0.0, 0.6, t) * min(glass, 1.0), 0.5 * thin);
++    if (clear <= 0.0)
++    {
++        return frosted;
++    }
++
++    // a round bevel, with a trace of colour at its end
++    float bend = (1.0 - sqrt(1.0 - t * t)) * RIM * 2.0 * glass;
++    vec3 sharp = vec3(behind(sharp_texture, inward * bend * 0.92).r,
++        behind(sharp_texture, inward * bend).g,
++        behind(sharp_texture, inward * bend * 1.08).b);
++    vec3 c = mix(frosted, sharp, clear);
++    // clear glass has little tint: dim what is bright, or white text on it
++    // cannot be read
++    c *= 1.0 - 0.45 * thin * dot(c, vec3(0.2125, 0.7154, 0.0721));
++    return c * (1.0 + 0.18 * t * min(glass, 1.0));
++}
++
+ void main()
+ {
+     vec4 bp = texture2D(bg_texture, uvpos[1]);
+     bp = vec4(saturation(bp.rgb, sat), bp.a);
+     vec4 wp = get_pixel(uvpos[0]);
+-    float blur_alpha = clamp(wp.a / alpha_threshold, 0.0, 1.0);
++    if (glass > 0.0 && wp.a > 0.3 && wp.a < 0.99)
++    {
++        bp.rgb = min(liquid(bp.rgb, wp.a), 1.0);
++    }
++
++    // SplashOS: frost only glass - fully from the threshold, not at all
++    // below half of it - so window shadows get no blurred halo
++    float blur_alpha = clamp(2.0 * wp.a / alpha_threshold - 1.0, 0.0, 1.0);
+     vec4 c = pow(blur_alpha, alpha_exponent) * bp;
+     gl_FragColor = wp + (1.0 - wp.a) * c;
+ })";
+@@ -71,11 +159,14 @@
+     this->degrade_opt.load_option("blur/" + algorithm_name + "_degrade");
+     this->iterations_opt.load_option("blur/" + algorithm_name + "_iterations");
+ 
++    this->glass_opt.load_option("blur/glass");
++
+     this->options_changed = [=] ()
+     {
+         wf::scene::damage_node(wf::get_core().scene(), wf::get_core().scene()->get_bounding_box());
+     };
+     this->saturation_opt.set_callback(options_changed);
++    this->glass_opt.set_callback(options_changed);
+     this->alpha_threshold_opt.set_callback(options_changed);
+     this->alpha_exponent_opt.set_callback(options_changed);
+     this->offset_opt.set_callback(options_changed);
+@@ -197,6 +288,21 @@
+     int degrade     = degrade_opt;
+     auto damage_box = copy_region(fb[0], target_fb, damage);
+ 
++    if (glass_opt > 0)
++    {
++        // SplashOS: the same box, not degraded, for the clear parts
++        sharp.allocate({damage_box.width, damage_box.height});
++        GLuint src_fb = wf::gles::ensure_render_buffer_fb_id(target_fb);
++        GLuint dst_fb = wf::gles::ensure_render_buffer_fb_id(sharp.get_renderbuffer());
++        GL_CALL(glBindFramebuffer(GL_READ_FRAMEBUFFER, src_fb));
++        GL_CALL(glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst_fb));
++        GL_CALL(glBlitFramebuffer(
++            damage_box.x, damage_box.y,
++            damage_box.x + damage_box.width, damage_box.y + damage_box.height,
++            0, 0, damage_box.width, damage_box.height,
++            GL_COLOR_BUFFER_BIT, GL_NEAREST));
++    }
++
+     /* As an optimization, we create a region that blur can use
+      * to perform minimal rendering required to blur. We start
+      * by translating the input damage region */
+@@ -282,10 +388,18 @@
+     blend_program.uniform1f("sat", saturation_opt);
+     blend_program.uniform1f("alpha_threshold", alpha_threshold_opt);
+     blend_program.uniform1f("alpha_exponent", alpha_exponent_opt);
++    blend_program.uniform1f("glass", std::max(0.0, (double)glass_opt));
++    blend_program.uniform1i("sharp_texture", 2);
++    blend_program.uniform2f("view_size", src_box.width, src_box.height);
+ 
+     blend_program.set_active_texture(src_tex);
+     GL_CALL(glActiveTexture(GL_TEXTURE0 + 1));
+     GL_CALL(glBindTexture(GL_TEXTURE_2D, blurred_background.tex_id));
++    if (glass_opt > 0)
++    {
++        GL_CALL(glActiveTexture(GL_TEXTURE0 + 2));
++        GL_CALL(glBindTexture(GL_TEXTURE_2D, wf::gles_texture_t::from_aux(sharp).tex_id));
++    }
+ 
+     /* Render it to target_fb */
+     wf::gles::bind_render_buffer(target_fb);
+@@ -300,6 +414,8 @@
+      * GL_CALL(glActiveTexture(GL_TEXTURE0 + 1));
+      */
+     GL_CALL(glBindTexture(GL_TEXTURE_2D, 0));
++    GL_CALL(glActiveTexture(GL_TEXTURE0 + 1));
++    GL_CALL(glBindTexture(GL_TEXTURE_2D, 0));
+     GL_CALL(glActiveTexture(GL_TEXTURE0));
+     GL_CALL(glBindTexture(GL_TEXTURE_2D, 0));
+     blend_program.deactivate();
+--- a/plugins/blur/blur.hpp
++++ b/plugins/blur/blur.hpp
+@@ -94,6 +94,8 @@
+     /* used to store temporary results in blur algorithms, cleaned up in base
+      * destructor */
+     wf::auxilliary_buffer_t fb[2];
++    /* SplashOS: the background as it is, for liquid glass */
++    wf::auxilliary_buffer_t sharp;
+     wf::geometry_t prepared_geometry;
+ 
+     /* the program created by the given algorithm, cleaned up in base destructor */
+@@ -107,6 +109,7 @@
+     std::string algorithm_name;
+ 
+     wf::option_wrapper_t<double> saturation_opt, alpha_threshold_opt, alpha_exponent_opt;
++    wf::option_wrapper_t<double> glass_opt;
+     wf::option_wrapper_t<double> offset_opt;
+     wf::option_wrapper_t<int> degrade_opt, iterations_opt;
+     wf::config::option_base_t::updated_callback_t options_changed;
+--- a/src/core/seat/hotspot-manager.cpp
++++ b/src/core/seat/hotspot-manager.cpp
+@@ -102,8 +102,11 @@
+ wf::hotspot_instance_t::hotspot_instance_t(uint32_t edges, uint32_t along, uint32_t away, int32_t timeout,
+     std::function<void(uint32_t)> callback)
+ {
++    // SplashOS: absolute pointers (VM tablets) and tablet tools reach the
++    // hotspots too; upstream connected the relative handler twice
+     wf::get_core().connect(&on_motion_event);
+-    wf::get_core().connect(&on_motion_event);
++    wf::get_core().connect(&on_motion_absolute);
++    wf::get_core().connect(&on_tablet_axis);
+     wf::get_core().connect(&on_touch_motion);
+ 
+     this->edges = edges;
+@@ -124,6 +127,11 @@
+     {
+         process_input_motion(wf::get_core().get_cursor_position());
+     };
++
++    on_motion_absolute = [=] (auto)
++    {
++        process_input_motion(wf::get_core().get_cursor_position());
++    };
+ 
+     on_touch_motion = [=] (wf::post_input_event_signal<wlr_touch_motion_event> *ev)
+     {
+--- a/src/core/seat/hotspot-manager.hpp
++++ b/src/core/seat/hotspot-manager.hpp
+@@ -63,6 +63,8 @@
+ 
+     wf::signal::connection_t<wf::post_input_event_signal<wlr_tablet_tool_axis_event>> on_tablet_axis;
+     wf::signal::connection_t<wf::post_input_event_signal<wlr_pointer_motion_event>> on_motion_event;
++    wf::signal::connection_t<wf::post_input_event_signal<wlr_pointer_motion_absolute_event>>
++    on_motion_absolute;
+     wf::signal::connection_t<wf::post_input_event_signal<wlr_touch_motion_event>> on_touch_motion;
+ 
+     /** Update state based on input motion */
+--- a/subprojects/wlroots/include/render/gles2.h
++++ b/subprojects/wlroots/include/render/gles2.h
+@@ -46,6 +46,8 @@
+ 	struct wlr_drm_format_set shm_texture_formats;
+ 
+ 	const char *exts_str;
++	// SplashOS: CPU renderer (llvmpipe/softpipe): finish, don't just flush
++	bool finish_on_submit;
+ 	struct {
+ 		bool EXT_read_format_bgra;
+ 		bool KHR_debug;
+--- a/subprojects/wlroots/render/gles2/pass.c
++++ b/subprojects/wlroots/render/gles2/pass.c
+@@ -56,10 +56,15 @@
+ 		if (!ok) {
+ 			goto out;
+ 		}
+-	} else {
++	} else if (!renderer->finish_on_submit) {
+ 		glFlush();
+ 	}
+ 
++	// SplashOS: a CPU renderer has no fence for the display to wait on
++	if (renderer->finish_on_submit) {
++		glFinish();
++	}
++
+ 	ok = true;
+ 
+ out:
+--- a/subprojects/wlroots/render/gles2/renderer.c
++++ b/subprojects/wlroots/render/gles2/renderer.c
+@@ -5,6 +5,7 @@
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <time.h>
+ #include <unistd.h>
+ #include <wayland-server-protocol.h>
+@@ -539,6 +540,26 @@
+ 	wlr_log(WLR_INFO, "Using %s", glGetString(GL_VERSION));
+ 	wlr_log(WLR_INFO, "GL vendor: %s", glGetString(GL_VENDOR));
+ 	wlr_log(WLR_INFO, "GL renderer: %s", glGetString(GL_RENDERER));
++
++	// SplashOS: a CPU renderer (llvmpipe rasterizes on worker threads)
++	// attaches no kernel fence to the buffers it draws into, so after a mere
++	// glFlush() KMS (and virtio-gpu's transfer to the host) can scan out a
++	// half-drawn frame: stale rectangles that stay until the next redraw of
++	// that area. Wait for the frame instead. WLR_RENDERER_FINISH=0/1 forces.
++	{
++		const char *gl_renderer = (const char *)glGetString(GL_RENDERER);
++		renderer->finish_on_submit = gl_renderer != NULL &&
++			(strstr(gl_renderer, "llvmpipe") != NULL ||
++			strstr(gl_renderer, "softpipe") != NULL ||
++			strstr(gl_renderer, "swrast") != NULL);
++		const char *finish_env = getenv("WLR_RENDERER_FINISH");
++		if (finish_env != NULL && finish_env[0] != '\0') {
++			renderer->finish_on_submit = strcmp(finish_env, "1") == 0;
++		}
++		if (renderer->finish_on_submit) {
++			wlr_log(WLR_INFO, "CPU renderer: waiting for each frame (glFinish)");
++		}
++	}
+ 	wlr_log(WLR_INFO, "Supported GLES2 extensions: %s", exts_str);
+ 
+ 	if (!renderer->egl->exts.EXT_image_dma_buf_import) {

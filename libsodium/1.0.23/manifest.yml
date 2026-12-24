@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "libsodium"
+version: "1.0.23"
+
+# Build information
+build:
+  1:
+    script: "libsodium.sh"
+    patch: false

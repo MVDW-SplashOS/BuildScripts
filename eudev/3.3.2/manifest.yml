@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Eudev"
+version: "3.3.2"
+
+# Build information
+build:
+  1:
+    script: "eudev.sh"
+    patch: false

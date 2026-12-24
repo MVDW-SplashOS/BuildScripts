@@ -1,0 +1,12 @@
+# Basic package metadata
+package: "Mesa"
+version: "26.3.3"
+
+# Build information
+build:
+  1:
+    script: "mesa.sh"
+    patch: "splashos-kms-swrast-map-1.patch"
+  2:
+    script: "mesa-x11.sh"
+    patch: "splashos-kms-swrast-map-1.patch"

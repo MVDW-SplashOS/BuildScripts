@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "gnupg"
+version: "2.5.25"
+
+# Build information
+build:
+  1:
+    script: "gnupg.sh"
+    patch: false

@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "nettle"
+version: "4.0"
+
+# Build information
+build:
+  1:
+    script: "nettle.sh"
+    patch: false

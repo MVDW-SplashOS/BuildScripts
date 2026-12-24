@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "sbc"
+version: "2.2"
+
+# Build information
+build:
+  1:
+    script: "sbc.sh"
+    patch: false

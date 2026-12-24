@@ -1,0 +1,12 @@
+# Basic package metadata
+package: "Pango"
+version: "1.58.3"
+
+# Build information
+build:
+  1:
+    script: "pango.sh"
+    patch: false
+  2:
+    script: "pango-gi.sh"
+    patch: false

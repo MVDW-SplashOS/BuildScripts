@@ -1,0 +1,14 @@
+# Basic package metadata
+package: "Wlroots"
+version: "0.20.3"
+
+# Build information
+build:
+  # glFinish on CPU renderers (llvmpipe): no half-drawn frames on screen
+  1:
+    script: "wlroots.sh"
+    patch: "splashos-cpu-finish-1.patch"
+  # desktop login screen: the same, plus keep the boot splash's CRTC lit
+  2:
+    script: "wlroots.sh"
+    patch: "splashos-desktop-2.patch"

@@ -1,0 +1,12 @@
+# Basic package metadata
+package: "Gdk-pixbuf"
+version: "2.44.8"
+
+# Build information
+build:
+  1:
+    script: "gdk_pixbuf.sh"
+    patch: false
+  2:
+    script: "gdk-pixbuf-gi.sh"
+    patch: false

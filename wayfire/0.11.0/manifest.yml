@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Wayfire"
+version: "0.11.0"
+
+# Build information
+build:
+  1:
+    script: "wayfire.sh"
+    patch: "splashos-wayfire-1.patch"

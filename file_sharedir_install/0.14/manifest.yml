@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "File::ShareDir::Install"
+version: "0.14"
+
+# Build information
+build:
+  1:
+    script: "file_sharedir_install-pass1.sh"
+    patch: false

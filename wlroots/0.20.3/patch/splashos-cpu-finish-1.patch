@@ -1,0 +1,73 @@
+# SplashOS wlroots patch (buildmode 1): with a CPU renderer (llvmpipe,
+# softpipe) end every render pass with glFinish() instead of glFlush().
+# llvmpipe rasterizes on worker threads and puts no kernel fence on the
+# buffer, so KMS / virtio-gpu could scan out a half-drawn frame - stale
+# rectangles in every window. WLR_RENDERER_FINISH=0/1 overrides.
+
+--- a/include/render/gles2.h
++++ b/include/render/gles2.h
+@@ -46,6 +46,8 @@
+ 	struct wlr_drm_format_set shm_texture_formats;
+ 
+ 	const char *exts_str;
++	// SplashOS: CPU renderer (llvmpipe/softpipe): finish, don't just flush
++	bool finish_on_submit;
+ 	struct {
+ 		bool EXT_read_format_bgra;
+ 		bool KHR_debug;
+--- a/render/gles2/pass.c
++++ b/render/gles2/pass.c
+@@ -56,10 +56,15 @@
+ 		if (!ok) {
+ 			goto out;
+ 		}
+-	} else {
++	} else if (!renderer->finish_on_submit) {
+ 		glFlush();
+ 	}
+ 
++	// SplashOS: a CPU renderer has no fence for the display to wait on
++	if (renderer->finish_on_submit) {
++		glFinish();
++	}
++
+ 	ok = true;
+ 
+ out:
+--- a/render/gles2/renderer.c
++++ b/render/gles2/renderer.c
+@@ -5,6 +5,7 @@
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <time.h>
+ #include <unistd.h>
+ #include <wayland-server-protocol.h>
+@@ -539,6 +540,26 @@
+ 	wlr_log(WLR_INFO, "Using %s", glGetString(GL_VERSION));
+ 	wlr_log(WLR_INFO, "GL vendor: %s", glGetString(GL_VENDOR));
+ 	wlr_log(WLR_INFO, "GL renderer: %s", glGetString(GL_RENDERER));
++
++	// SplashOS: a CPU renderer (llvmpipe rasterizes on worker threads)
++	// attaches no kernel fence to the buffers it draws into, so after a mere
++	// glFlush() KMS (and virtio-gpu's transfer to the host) can scan out a
++	// half-drawn frame: stale rectangles that stay until the next redraw of
++	// that area. Wait for the frame instead. WLR_RENDERER_FINISH=0/1 forces.
++	{
++		const char *gl_renderer = (const char *)glGetString(GL_RENDERER);
++		renderer->finish_on_submit = gl_renderer != NULL &&
++			(strstr(gl_renderer, "llvmpipe") != NULL ||
++			strstr(gl_renderer, "softpipe") != NULL ||
++			strstr(gl_renderer, "swrast") != NULL);
++		const char *finish_env = getenv("WLR_RENDERER_FINISH");
++		if (finish_env != NULL && finish_env[0] != '\0') {
++			renderer->finish_on_submit = strcmp(finish_env, "1") == 0;
++		}
++		if (renderer->finish_on_submit) {
++			wlr_log(WLR_INFO, "CPU renderer: waiting for each frame (glFinish)");
++		}
++	}
+ 	wlr_log(WLR_INFO, "Supported GLES2 extensions: %s", exts_str);
+ 
+ 	if (!renderer->egl->exts.EXT_image_dma_buf_import) {

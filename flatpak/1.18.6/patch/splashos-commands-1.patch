@@ -1,0 +1,216 @@
+SplashOS: apps are commands.
+
+- triggers/commands.trigger fills <installation>/commands after every change,
+  so "chromium" starts org.chromium.Chromium and "gcc" runs GCC from the app
+  that has it. The recipe puts the folder in the PATH. Tools like htop and
+  ssh start outside of the sandbox (unsandboxed=true).
+- "flatpak run chromium" takes the short name too, also in scripts. After
+  downstream-patches/flatpak/1.17.3/flatpak_run_fuzzy_name.patch, which only
+  worked in a terminal and with one branch installed.
+
+--- a/app/flatpak-builtins-run.c
++++ b/app/flatpak-builtins-run.c
+@@ -189,6 +189,56 @@
+   { NULL }
+ };
+ 
++/* SplashOS: the one installed app whose id ends in this name. Also without a
++ * terminal, so that scripts can use it. */
++static char *
++find_short_name (GPtrArray    *dirs,
++                 const char   *name,
++                 GCancellable *cancellable,
++                 GError      **error)
++{
++  g_autoptr(GHashTable) found = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
++  g_autoptr(GString) all = g_string_new ("");
++  GHashTableIter iter;
++  gpointer key;
++
++  for (guint i = 0; i < dirs->len; i++)
++    {
++      g_autoptr(GPtrArray) refs = NULL;
++
++      /* an installation that is not there yet has no apps */
++      refs = flatpak_dir_find_installed_refs (g_ptr_array_index (dirs, i), NULL, NULL, NULL,
++                                              FLATPAK_KINDS_APP, 0, NULL);
++      for (guint j = 0; refs != NULL && j < refs->len; j++)
++        {
++          g_autofree char *id = flatpak_decomposed_dup_id (g_ptr_array_index (refs, j));
++          const char *dot = strrchr (id, '.');
++
++          if (dot != NULL && g_ascii_strcasecmp (dot + 1, name) == 0)
++            g_hash_table_add (found, g_steal_pointer (&id));
++        }
++    }
++
++  if (g_hash_table_size (found) == 0)
++    {
++      flatpak_fail_error (error, FLATPAK_ERROR_NOT_INSTALLED, _("Application '%s' not found"), name);
++      return NULL;
++    }
++
++  g_hash_table_iter_init (&iter, found);
++  if (g_hash_table_size (found) == 1)
++    {
++      g_hash_table_iter_next (&iter, &key, NULL);
++      return g_strdup (key);
++    }
++
++  while (g_hash_table_iter_next (&iter, &key, NULL))
++    g_string_append_printf (all, " %s", (const char *) key);
++  flatpak_fail_error (error, FLATPAK_ERROR_NOT_INSTALLED,
++                      _("Multiple applications match '%s':%s"), name, all->str);
++  return NULL;
++}
++
+ gboolean
+ flatpak_builtin_run (int argc, char **argv, GCancellable *cancellable, GError **error)
+ {
+@@ -210,6 +260,7 @@
+   FlatpakRunFlags flags = 0;
+   glnx_autofd int app_fd = -1;
+   glnx_autofd int usr_fd = -1;
++  g_autofree char *short_id = NULL;
+ 
+   run_environ = g_get_environ ();
+ 
+@@ -263,6 +314,15 @@
+   g_assert (rest_argv_start > 0);
+   pref = argv[rest_argv_start];
+ 
++  /* SplashOS: "flatpak run chromium" is org.chromium.Chromium */
++  if (strchr (pref, '/') == NULL && strchr (pref, '.') == NULL)
++    {
++      short_id = find_short_name (dirs, pref, cancellable, error);
++      if (short_id == NULL)
++        return FALSE;
++      pref = short_id;
++    }
++
+   if (!flatpak_split_partial_ref_arg (pref, FLATPAK_KINDS_APP | FLATPAK_KINDS_RUNTIME,
+                                       opt_arch, opt_branch,
+                                       &kinds, &id, &arch, &branch, error))
+--- a/triggers/commands.trigger
++++ b/triggers/commands.trigger
+@@ -0,0 +1,110 @@
++#!/bin/sh
++# Makes the installed apps commands: "chromium" starts org.chromium.Chromium.
++#
++# Flatpak runs this after every change, with the installation as $1. It fills
++# $1/commands, which is in the PATH. An app gets
++#   - the commands it declares:  [X-SplashOS]  commands=gcc;g++;
++#   - its short name, the last part of its id:  org.gimp.GIMP -> gimp
++#   - the name of its own program:  com.visualstudio.code -> code
++# in that order: a declared command wins from a name. When two apps want the
++# same name, neither gets it by chance: the command says what to type instead.
++#
++# What the system itself has stays what it is, so no app can pose as sudo or
++# ls. Only the build tools below may be replaced, and only by an app that
++# declares them.
++#
++# Some tools are of no use in a sandbox: one that shows the processes of the
++# computer, a terminal multiplexer, ssh. With
++#   [X-SplashOS]  unsandboxed=true
++# a declared command is files/commands/NAME of the app, started by itself.
++# Only for an app that may run anything outside of the sandbox anyway, by its
++# permission to talk to org.freedesktop.Flatpak, which flatpak and the Store
++# show; when that is taken away (flatpak override), it stays in the sandbox.
++[ -d "$1/app" ] || exit 0
++new="$1/.commands.new"
++rm -rf "$new" && mkdir -p "$new/all" "$new/want" || exit 1
++
++tool() {
++    case "$1" in
++        cc|c++|cpp|gcc|g++|gfortran|gcc-ar|gcc-nm|gcc-ranlib|gcov|clang|clang++|clang-cpp|lld|ld.lld|lldb) ;;
++        ld|as|ar|nm|ranlib|strip|objcopy|objdump|readelf|size|addr2line|gprof|gdb) ;;
++        make|cmake|ctest|cpack|meson|ninja|autoconf|autoreconf|automake|aclocal|libtoolize|pkg-config|pkgconf|bison|flex|m4|libtool) ;;
++        rustc|rustdoc|cargo|rustfmt|cargo-fmt|cargo-clippy|clippy-driver|rust-gdb|rust-lldb) ;;
++        go|gofmt|node|npm|npx|java|javac|jar|git) ;;
++        *) return 1 ;;
++    esac
++}
++
++# want RANK NAME ID: 1 declared, 2 short name, 3 own program
++want() {
++    case "$2" in
++        ''|[!A-Za-z0-9]*|*[!A-Za-z0-9+._-]*) return ;;
++        # these ask for a password: never an app
++        sudo|su|doas|pkexec|passwd|login) return ;;
++    esac
++    if [ -e "/usr/bin/$2" ] || [ -e "/usr/sbin/$2" ]; then
++        [ "$1" = 1 ] && tool "$2" || return
++    fi
++    echo "$3" >> "$new/want/$2:$1"
++}
++
++for app in "$1"/app/*/; do
++    app="${app%/}"
++    id="${app##*/}"
++    meta="$app/current/active/metadata"
++    [ -f "$meta" ] || continue
++    program='' declared='' group='' free='' may=''
++    while IFS= read -r line || [ -n "$line" ]; do
++        case "$line" in
++            '['*) group="$line" ;;
++            command=*) [ "$group" = '[Application]' ] && program="${line#*=}" ;;
++            commands=*) [ "$group" = '[X-SplashOS]' ] && declared="${line#*=}" ;;
++            unsandboxed=true) [ "$group" = '[X-SplashOS]' ] && free=1 ;;
++            org.freedesktop.Flatpak=talk) [ "$group" = '[Session Bus Policy]' ] && may=1 ;;
++        esac
++    done < "$meta"
++    if [ "$free$may" = 11 ] && ! grep -qs '^org\.freedesktop\.Flatpak=\(none\|see\)' "$1/overrides/$id" "$1/overrides/global"; then
++        : > "$new/free:$id"
++    fi
++
++    set -f; IFS=';'
++    for name in $declared; do want 1 "$name" "$id"; done
++    unset IFS; set +f
++
++    short="$(printf %s "${id##*.}" | tr '[:upper:]' '[:lower:]')"
++    case "$short" in app|desktop|client|gui) ;; *) want 2 "$short" "$id" ;; esac
++    program="${program##*/}"
++    case "$program" in
++        *.sh|*.py|*.js|*.bin|*.exe|*[-_]wrapper|app|start*|run|launch*|main|entrypoint|wrapper|sh|bash|env) ;;
++        *) want 3 "$(printf %s "$program" | tr '[:upper:]' '[:lower:]')" "$id" ;;
++    esac
++done
++
++for file in "$new"/want/*:1 "$new"/want/*:2 "$new"/want/*:3; do
++    [ -f "$file" ] || continue
++    name="${file##*/}"; rank="${name##*:}"; name="${name%:*}"
++    [ -e "$new/all/$name" ] && continue
++    ids="$(sort -u "$file")"
++    # the program's name was a fallback, and may be the short name of another
++    if [ "$(printf '%s\n' "$ids" | wc -l)" -gt 1 ]; then
++        {
++            echo '#!/bin/sh'
++            echo "echo 'More than one app is called $name. Type one of these:' >&2"
++            for id in $ids; do echo "echo '  flatpak run $id' >&2"; done
++            echo 'exit 126'
++        } > "$new/all/$name"
++    elif [ -e "$new/free:$ids" ] && [ -x "$1/app/$ids/current/active/files/commands/$name" ]; then
++        printf '#!/bin/sh\nexec "%s" "$@"\n' "$1/app/$ids/current/active/files/commands/$name" > "$new/all/$name"
++    elif [ "$rank" = 1 ]; then
++        printf '#!/bin/sh\nexec /usr/bin/flatpak run --command=%s %s "$@"\n' "$name" "$ids" > "$new/all/$name"
++    else
++        printf '#!/bin/sh\nexec /usr/bin/flatpak run %s "$@"\n' "$ids" > "$new/all/$name"
++    fi
++    chmod 755 "$new/all/$name"
++done
++
++# there is always a whole set: the old one goes when the new one is ready
++rm -rf "$1/.commands.old"
++[ -d "$1/commands" ] && mv "$1/commands" "$1/.commands.old"
++mv "$new/all" "$1/commands"
++rm -rf "$new" "$1/.commands.old"
+--- a/triggers/meson.build
++++ b/triggers/meson.build
+@@ -2,6 +2,7 @@
+ # SPDX-License-Identifier: LGPL-2.1-or-later
+ 
+ install_data(
++  'commands.trigger',
+   'desktop-database.trigger',
+   'gtk-icon-cache.trigger',
+   'mime-database.trigger',

@@ -1,0 +1,12 @@
+# Basic package metadata
+package: "Cage"
+version: "0.3.1"
+
+# Build information
+build:
+  1:
+    script: "cage.sh"
+    patch: false
+  2:
+    script: "cage.sh"
+    patch: "splashos-defer-outputs-2.patch"

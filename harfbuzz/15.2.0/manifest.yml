@@ -1,0 +1,12 @@
+# Basic package metadata
+package: "Harfbuzz"
+version: "15.2.0"
+
+# Build information
+build:
+  1:
+    script: "harfbuzz.sh"
+    patch: false
+  2:
+    script: "harfbuzz-gi.sh"
+    patch: false

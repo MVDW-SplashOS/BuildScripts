@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Tiff"
+version: "4.7.2"
+
+# Build information
+build:
+  1:
+    script: "tiff.sh"
+    patch: false

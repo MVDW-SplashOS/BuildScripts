@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "ministream"
+version: "0.99.1"
+
+# Build information
+build:
+  1:
+    script: "ministream.sh"
+    patch: false

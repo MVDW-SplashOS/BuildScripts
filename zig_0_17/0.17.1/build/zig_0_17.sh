@@ -1,7 +1,7 @@
-# Zig 0.17 - builds the SplashOS Terminal's libghostty. Beside the zig package
-# (0.15, which Ghostty needs): every Zig release changes the language, so a
-# program builds with one series only. The command is zig-0.17.
-# Like zig: the official pre-built toolchain, no compilation. It finds lib/
+# Zig 0.17 - builds the SplashOS Terminal's libghostty. Every Zig release
+# changes the language, so a program builds with one series only: the command
+# is zig-0.17, and another series can be beside it.
+# Like rust: the official pre-built toolchain, no compilation. It finds lib/
 # next to its real path, so the tree stays together.
 rm -rf /usr/lib/zig-0.17
 install -v -d -m755 /usr/lib/zig-0.17

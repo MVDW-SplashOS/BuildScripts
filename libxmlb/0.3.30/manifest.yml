@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Libxmlb"
+version: "0.3.30"
+
+# Build information
+build:
+  1:
+    script: "libxmlb.sh"
+    patch: false

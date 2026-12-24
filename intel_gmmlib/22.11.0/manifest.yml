@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Intel_gmmlib"
+version: "22.11.0"
+
+# Build information
+build:
+  1:
+    script: "intel_gmmlib.sh"
+    patch: false

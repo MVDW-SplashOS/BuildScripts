@@ -1,0 +1,12 @@
+# Basic package metadata
+package: "Glib"
+version: "2.90.3"
+
+# Build information
+build:
+  1:
+    script: "glib.sh"
+    patch: false
+  2:
+    script: "glib-gi.sh"
+    patch: false

@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Libfyaml"
+version: "0.9.6"
+
+# Build information
+build:
+  1:
+    script: "libfyaml.sh"
+    patch: false
