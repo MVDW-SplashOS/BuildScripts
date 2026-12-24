@@ -36,6 +36,14 @@ if [ -f target/release/splash-accounts ]; then
     install -v -m644 data/com.splashos.Accounts.service /usr/share/dbus-1/services/com.splashos.Accounts.service
 fi
 
+# syncs the SplashOS account now and then, for every user who has one
+if [ -f data/splash-accounts-sync.timer ]; then
+    install -v -D -m644 data/splash-accounts-sync.service /usr/lib/systemd/user/splash-accounts-sync.service
+    install -v -D -m644 data/splash-accounts-sync.timer /usr/lib/systemd/user/splash-accounts-sync.timer
+    install -v -d /usr/lib/systemd/user/timers.target.wants
+    ln -svf ../splash-accounts-sync.timer /usr/lib/systemd/user/timers.target.wants/
+fi
+
 # Devices page: its root helper, and what keeps switched off devices off at
 # boot (service) and when they are plugged in (udev rule). Older releases do
 # not have it.
