@@ -65,6 +65,25 @@ if [ -f target/release/splash-devices ]; then
     systemctl enable splash-devices.service
 fi
 
+# Additional drivers (Devices page): the root helper, what puts them in place at
+# boot and prepares them for a new kernel, the list of them, and telling users
+# about one. modprobe asks it before it loads nouveau. Older releases do not
+# have it.
+if [ -f target/release/splash-drivers ]; then
+    install -v -m755 target/release/splash-drivers /usr/bin/splash-drivers
+    install -v -m644 data/com.splashos.drivers.policy /usr/share/polkit-1/actions/com.splashos.drivers.policy
+    install -v -D -m644 data/splashos-drivers.conf /usr/lib/modprobe.d/splashos-drivers.conf
+    install -v -m644 data/62-splashos-drivers.rules /usr/lib/udev/rules.d/62-splashos-drivers.rules
+    install -v -m644 data/splash-drivers.service data/splash-drivers-rebuild.service \
+        data/splash-drivers-refresh.service data/splash-drivers-refresh.timer /usr/lib/systemd/system/
+    systemctl enable splash-drivers.service splash-drivers-rebuild.service splash-drivers-refresh.timer
+    install -v -d /usr/lib/systemd/user/timers.target.wants /usr/lib/systemd/user/paths.target.wants
+    install -v -m644 data/splash-drivers-notify.service data/splash-drivers-notify.timer \
+        data/splash-drivers-notify.path /usr/lib/systemd/user/
+    ln -svf ../splash-drivers-notify.timer /usr/lib/systemd/user/timers.target.wants/
+    ln -svf ../splash-drivers-notify.path /usr/lib/systemd/user/paths.target.wants/
+fi
+
 # Accounts page: the root helper for who can log in, and the service that puts
 # the accounts back at boot (/etc is volatile). Older releases do not have it.
 if [ -f target/release/splash-users ]; then

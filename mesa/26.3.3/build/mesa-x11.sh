@@ -61,7 +61,7 @@ meson setup build-x11 \
     -Dvulkan-drivers= \
     -Dgallium-va=enabled \
     -Dvideo-codecs=all_free,h264dec,h265dec \
-    -Dglvnd=disabled \
+    -Dglvnd=enabled \
     -Dbuild-tests=false
 
 ninja -C build-x11
