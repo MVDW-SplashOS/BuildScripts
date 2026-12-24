@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "Splash_notes"
+version: "0.1.0"
+
+# Build information
+build:
+  1:
+    script: "splash_notes.sh"
+    patch: false
