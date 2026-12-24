@@ -7,6 +7,11 @@
 # option leaves out the calls, the Makefile links it all the same.
 sed -i 's/ -lImageProcessor / /' Makefile.in
 
+# Where its settings are is only set for a full build: hpcups looked for
+# /hplip.conf, and with it for HP's plug-in (the driver manager installs that).
+sed -i 's|-DCONFDIR=\\"$(hplip_confdir)\\"|-DCONFDIR=\\"/etc/hp\\"|' Makefile.in
+grep -q 'DCONFDIR=\\"/etc/hp' Makefile.in
+
 # configure saves SAVE_CPPFLAGS but restores CFLAGS="$save_CFLAGS", which
 # is never set, so whatever CFLAGS we pass is wiped. Save it properly.
 sed -i 's/^SAVE_CPPFLAGS="\$CPPFLAGS"$/&; save_CFLAGS="$CFLAGS"/' configure
@@ -44,3 +49,4 @@ make install
 
 # a filter that misses a library only fails when somebody prints
 if ldd /usr/lib/cups/filter/hpcups | grep "not found"; then false; fi
+grep -q /etc/hp/hplip.conf /usr/lib/cups/filter/hpcups

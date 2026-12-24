@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "ipp_usb"
+version: "0.9.34"
+
+# Build information
+build:
+  1:
+    script: "ipp_usb.sh"
+    patch: false

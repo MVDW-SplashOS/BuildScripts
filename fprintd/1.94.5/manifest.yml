@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "fprintd"
+version: "1.94.5"
+
+# Build information
+build:
+  1:
+    script: "fprintd.sh"
+    patch: false

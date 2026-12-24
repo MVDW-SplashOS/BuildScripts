@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "sane_backends"
+version: "1.4.0"
+
+# Build information
+build:
+  1:
+    script: "sane_backends.sh"
+    patch: false

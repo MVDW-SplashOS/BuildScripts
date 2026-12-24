@@ -6,4 +6,4 @@ version: "0.10.3"
 build:
   1:
     script: "greetd.sh"
-    patch: "splashos_graphics_vt.patch"
+    patch: "splashos.patch"

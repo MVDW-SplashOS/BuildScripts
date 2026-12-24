@@ -82,6 +82,18 @@ if [ -f target/release/splash-drivers ]; then
         data/splash-drivers-notify.path /usr/lib/systemd/user/
     ln -svf ../splash-drivers-notify.timer /usr/lib/systemd/user/timers.target.wants/
     ln -svf ../splash-drivers-notify.path /usr/lib/systemd/user/paths.target.wants/
+    # installing them without a question, once that is switched on, and telling
+    # how it goes. The list and the recipes are in the image too, for a Wi-Fi
+    # card that needs one before there is a connection.
+    if [ -f data/splash-drivers-auto.service ]; then
+        install -v -m644 data/splash-drivers-auto.service /usr/lib/systemd/system/
+        install -v -m644 data/splash-drivers-follow.service data/splash-drivers-follow.path /usr/lib/systemd/user/
+        ln -svf ../splash-drivers-follow.path /usr/lib/systemd/user/paths.target.wants/
+        rm -rf /usr/share/splashos/drivers
+        install -v -d /usr/share/splashos
+        cp -rv data/drivers /usr/share/splashos/drivers
+        chmod -R u=rwX,go=rX /usr/share/splashos/drivers
+    fi
 fi
 
 # Accounts page: the root helper for who can log in, and the service that puts

@@ -1,0 +1,137 @@
+SplashOS' changes to greetd:
+
+- worker.rs: put the session VT in graphics mode and do not clear it.
+- context.rs, interface.rs: a login by fingerprint. The user name
+  "fingerprint:NAME" uses the PAM service greetd-fingerprint, and the login
+  can be cancelled over another connection while PAM waits for the finger.
+
+--- a/greetd/src/context.rs	2026-12-24 23:14:28.419943948 +0100
++++ b/greetd/src/context.rs	2026-12-24 23:14:28.421589323 +0100
+@@ -8,7 +8,10 @@
+     sys::wait::{waitpid, WaitPidFlag, WaitStatus},
+     unistd::alarm,
+ };
+-use tokio::{sync::RwLock, time::sleep};
++use tokio::{
++    sync::RwLock,
++    time::{sleep, timeout},
++};
+ 
+ use crate::{
+     error::Error,
+@@ -176,7 +179,14 @@
+     }
+ 
+     /// Create a new session for configuration.
++    ///
++    /// SplashOS: "fingerprint:NAME" logs NAME in with the PAM service
++    /// PAM_SERVICE-fingerprint. (A user name cannot have a colon.)
+     pub async fn create_session(&self, username: String) -> Result<(), Error> {
++        let (service, username) = match username.strip_prefix("fingerprint:") {
++            Some(name) => (format!("{}-fingerprint", self.pam_service), name.to_string()),
++            None => (self.pam_service.clone(), username),
++        };
+         {
+             let inner = self.inner.read().await;
+             if inner.current.is_none() {
+@@ -197,7 +207,7 @@
+         session_set
+             .session
+             .initiate(
+-                &self.pam_service,
++                &service,
+                 SessionClass::User,
+                 &username,
+                 true,
+@@ -230,9 +240,37 @@
+     }
+ 
+     /// Retrieve a question from the session under configuration.
++    ///
++    /// SplashOS: PAM can take minutes, while it waits for a finger. The lock is
++    /// only held now and then meanwhile, so that another connection can cancel
++    /// this session, and log in with a password.
+     pub async fn get_question(&self) -> Result<Option<(AuthMessageType, String)>, Error> {
++        let mut worker = None;
++        loop {
++            let mut inner = self.inner.write().await;
++            match &mut inner.configuring {
++                Some(s) if worker.map_or(false, |w| w != s.session.worker()) => {
++                    return Err("the session was cancelled".into())
++                }
++                Some(s) => {
++                    worker = Some(s.session.worker());
++                    let state = timeout(Duration::from_millis(50), s.session.get_state());
++                    if state.await.is_ok() {
++                        break;
++                    }
++                }
++                None => break,
++            }
++            drop(inner);
++            sleep(Duration::from_millis(10)).await;
++        }
++
++        // the answer is there, and kept
+         let mut inner = self.inner.write().await;
+         match &mut inner.configuring {
++            Some(s) if worker != Some(s.session.worker()) => {
++                Err("the session was cancelled".into())
++            }
+             Some(s) => match s.session.get_state().await? {
+                 SessionState::Ready => Ok(None),
+                 SessionState::Question(style, string) => Ok(Some((
+--- a/greetd/src/session/interface.rs	2026-12-24 23:14:28.420084469 +0100
++++ b/greetd/src/session/interface.rs	2026-12-24 23:14:28.421729373 +0100
+@@ -98,6 +98,9 @@
+         // Pipe used to communicate the true PID of the final child.
+         let (parentfd, childfd) =
+             UnixDatagram::pair().map_err(|e| format!("could not create pipe: {}", e))?;
++        // SplashOS: tokio wants this. Reading an answer that is not there yet
++        // stopped all of greetd until the worker answered.
++        parentfd.set_nonblocking(true)?;
+ 
+         let raw_child = childfd.as_raw_fd();
+         let mut cur_flags = FdFlag::from_bits_retain(fcntl(raw_child, FcntlArg::F_GETFD)?);
+@@ -181,9 +184,17 @@
+     pub async fn cancel(&mut self) -> Result<(), Error> {
+         self.last_msg = None;
+         ParentToSessionChild::Cancel.send(&mut self.sock).await?;
++        // SplashOS: a PAM module that waits for a finger does not read this,
++        // and would keep the reader. (The worker is there: it took it.)
++        let _ = nix::sys::signal::kill(self.task, Signal::SIGTERM);
+         Ok(())
+     }
+ 
++    /// The worker of this session, to tell it from another one.
++    pub fn worker(&self) -> Pid {
++        self.task
++    }
++
+     /// Send a response to an authentication question, or None to cancel the
+     /// authentication attempt.
+     pub async fn post_response(&mut self, answer: Option<String>) -> Result<(), Error> {
+--- a/greetd/src/session/worker.rs	2026-12-24 23:14:28.420111810 +0100
++++ b/greetd/src/session/worker.rs	2026-12-24 23:14:28.421754159 +0100
+@@ -176,13 +176,14 @@
+             // Opening our target terminal.
+             let target_term = terminal::Terminal::open(&path)?;
+ 
+-            // Set the target VT mode to text for compatibility. Other login managers
+-            // set this to graphics, but that disallows start of textual applications,
+-            // which greetd aims to support.
+-            target_term.kd_setmode(terminal::KdMode::Text)?;
+-
+-            // Clear TTY so that it will be empty when we switch to it.
+-            target_term.term_clear()?;
++            // SplashOS: graphics mode and no clear. Every session here is
++            // graphical (cage greeter, GNOME), and the kernel defers the
++            // fbcon takeover until text is written to the console: switching
++            // the VT to text mode and clearing it would hand the display to
++            // fbcon and blank the boot screen right before the greeter shows.
++            // (Upstream sets text mode so textual greeters such as agreety
++            // work; they are not used on SplashOS.)
++            target_term.kd_setmode(terminal::KdMode::Graphics)?;
+ 
+             // A bit more work if a VT switch is required.
+             if switch && vt != target_term.vt_get_current()? {

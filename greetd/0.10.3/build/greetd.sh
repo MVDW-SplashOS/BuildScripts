@@ -3,10 +3,13 @@
 # vendored by SourceStream at repack time (cargo_vendor in
 # upstream-sources.yml), so the chroot build runs offline.
 #
-# patch/splashos_graphics_vt.patch: put the session VT in graphics mode
-# and do not clear it - the kernel defers the fbcon takeover
-# (splashos.bootlogo), and a text-mode VT + clear would blank the boot
-# screen right before the greeter appears.
+# patch/splashos.patch:
+# - put the session VT in graphics mode and do not clear it - the kernel
+#   defers the fbcon takeover (splashos.bootlogo), and a text-mode VT + clear
+#   would blank the boot screen right before the greeter appears;
+# - the login screen can wait for a finger next to its password field: a login
+#   as "fingerprint:NAME" uses the PAM service greetd-fingerprint, and greetd
+#   still listens while PAM waits (it did nothing else meanwhile).
 export CARGO_HOME="$PWD/.cargo-home"
 export CARGO_NET_OFFLINE=true
 cargo build --release --offline -p greetd
@@ -24,6 +27,20 @@ auth     requisite      pam_nologin.so
 auth     required       pam_env.so
 auth     required       pam_succeed_if.so uid >= 1000 quiet
 auth     include        system-auth
+account  include        system-account
+password include        system-password
+session  required       pam_limits.so
+session  include        system-session
+PAM
+
+# The same login with a finger instead of the password (pam_fprintd of
+# fprintd). It is a service of its own, so nothing about a login with a
+# password depends on it. timeout=-1: until the login screen cancels it.
+cat > /etc/pam.d/greetd-fingerprint << "PAM"
+auth     requisite      pam_nologin.so
+auth     required       pam_env.so
+auth     requisite      pam_succeed_if.so uid >= 1000 quiet
+auth     required       pam_fprintd.so max-tries=5 timeout=-1
 account  include        system-account
 password include        system-password
 session  required       pam_limits.so

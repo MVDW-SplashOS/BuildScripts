@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "sane_airscan"
+version: "0.99.38"
+
+# Build information
+build:
+  1:
+    script: "sane_airscan.sh"
+    patch: false

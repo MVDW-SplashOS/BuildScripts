@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "libfprint"
+version: "1.94.100"
+
+# Build information
+build:
+  1:
+    script: "libfprint.sh"
+    patch: false
