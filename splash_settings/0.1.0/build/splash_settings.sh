@@ -44,6 +44,10 @@ if [ -f data/splash-accounts-sync.timer ]; then
     ln -svf ../splash-accounts-sync.timer /usr/lib/systemd/user/timers.target.wants/
 fi
 # and at once when an app was installed or removed
+# Started by the sync: apps that are sent to this computer come at once.
+if [ -f data/splash-accounts-wait.service ]; then
+    install -v -D -m644 data/splash-accounts-wait.service /usr/lib/systemd/user/splash-accounts-wait.service
+fi
 if [ -f data/splash-accounts-sync.path ]; then
     install -v -D -m644 data/splash-accounts-sync.path /usr/lib/systemd/user/splash-accounts-sync.path
     install -v -d /usr/lib/systemd/user/paths.target.wants
