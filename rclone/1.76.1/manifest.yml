@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "rclone"
+version: "1.76.1"
+
+# Build information
+build:
+  1:
+    script: "rclone.sh"
+    patch: false
