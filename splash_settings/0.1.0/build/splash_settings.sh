@@ -43,6 +43,12 @@ if [ -f data/splash-accounts-sync.timer ]; then
     install -v -d /usr/lib/systemd/user/timers.target.wants
     ln -svf ../splash-accounts-sync.timer /usr/lib/systemd/user/timers.target.wants/
 fi
+# and at once when an app was installed or removed
+if [ -f data/splash-accounts-sync.path ]; then
+    install -v -D -m644 data/splash-accounts-sync.path /usr/lib/systemd/user/splash-accounts-sync.path
+    install -v -d /usr/lib/systemd/user/paths.target.wants
+    ln -svf ../splash-accounts-sync.path /usr/lib/systemd/user/paths.target.wants/
+fi
 
 # Devices page: its root helper, and what keeps switched off devices off at
 # boot (service) and when they are plugged in (udev rule). Older releases do
