@@ -22,6 +22,11 @@ install -v -m755 target/release/splash-shell /usr/bin/splash-shell
 install -v -m755 data/splash-session /usr/bin/splash-session
 install -v -D -m644 data/wayfire.ini /usr/share/splashos/wayfire.ini
 install -v -D -m644 data/render-env /usr/share/splashos/render-env
+# Started by wayfire.ini: brings up graphical-session.target, without which
+# xdg-desktop-portal does not start. Older releases do not have it.
+if [ -f data/splash-session.target ]; then
+    install -v -D -m644 data/splash-session.target /usr/lib/systemd/user/splash-session.target
+fi
 install -v -D -m644 data/settings/com.splashos.Shell.json /usr/share/splashos/settings/com.splashos.Shell.json
 # Defaults of the keyboard and touchpad settings. Older releases do not have it.
 if [ -f data/10_splashos-input.gschema.override ]; then
