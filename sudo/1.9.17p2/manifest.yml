@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "sudo"
+version: "1.9.17p2"
+
+# Build information
+build:
+  1:
+    script: "sudo.sh"
+    patch: false
