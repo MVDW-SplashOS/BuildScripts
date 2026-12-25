@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "spice_protocol"
+version: "0.14.5"
+
+# Build information
+build:
+  1:
+    script: "spice_protocol.sh"
+    patch: false

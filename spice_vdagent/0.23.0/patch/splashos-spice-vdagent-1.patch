@@ -1,0 +1,198 @@
+diff -u -r a/src/vdagent/clipboard.c b/src/vdagent/clipboard.c
+--- a/src/vdagent/clipboard.c	2024-07-17 18:44:21.000000000 +0200
++++ b/src/vdagent/clipboard.c	2026-12-26 00:31:02.134566319 +0100
+@@ -330,6 +330,9 @@
+                             guint32 *types, guint n_types)
+ {
+ #ifndef USE_GTK_FOR_CLIPBOARD
++    if (c->x11 == NULL) {
++        return;
++    }
+     vdagent_x11_clipboard_grab(c->x11, sel_id, types, n_types);
+ #else
+     GtkTargetEntry targets[G_N_ELEMENTS(atom2agent)];
+@@ -374,6 +377,9 @@
+                             guint type, guchar *data, guint size)
+ {
+ #ifndef USE_GTK_FOR_CLIPBOARD
++    if (c->x11 == NULL) {
++        return;
++    }
+     vdagent_x11_clipboard_data(c->x11, sel_id, type, data, size);
+ #else
+     g_return_if_fail(sel_id < SELECTION_COUNT);
+@@ -404,6 +410,9 @@
+ void vdagent_clipboard_release(VDAgentClipboards *c, guint sel_id)
+ {
+ #ifndef USE_GTK_FOR_CLIPBOARD
++    if (c->x11 == NULL) {
++        return;
++    }
+     vdagent_x11_clipboard_release(c->x11, sel_id);
+ #else
+     g_return_if_fail(sel_id < SELECTION_COUNT);
+@@ -418,6 +427,9 @@
+ void vdagent_clipboards_release_all(VDAgentClipboards *c)
+ {
+ #ifndef USE_GTK_FOR_CLIPBOARD
++    if (c->x11 == NULL) {
++        return;
++    }
+     vdagent_x11_client_disconnected(c->x11);
+ #else
+     guint sel_id, owner;
+@@ -436,6 +448,9 @@
+ void vdagent_clipboard_request(VDAgentClipboards *c, guint sel_id, guint type)
+ {
+ #ifndef USE_GTK_FOR_CLIPBOARD
++    if (c->x11 == NULL) {
++        return;
++    }
+     vdagent_x11_clipboard_request(c->x11, sel_id, type);
+ #else
+     Selection *sel;
+diff -u -r a/src/vdagent/display.c b/src/vdagent/display.c
+--- a/src/vdagent/display.c	2024-03-26 11:52:12.000000000 +0100
++++ b/src/vdagent/display.c	2026-12-26 00:31:02.134547614 +0100
+@@ -74,6 +74,57 @@
+     return ptr_a->display_id - ptr_b->display_id;
+ }
+ 
++#ifdef USE_GTK_FOR_MONITORS
++/* GDK counts in logical pixels, the client in those of the screen */
++static void vdagent_monitor_pixels(GdkMonitor *monitor, GdkRectangle *r)
++{
++    double scale = gdk_monitor_get_scale(monitor);
++
++    gdk_monitor_get_geometry(monitor, r);
++    r->x = (int)(r->x * scale + 0.5);
++    r->y = (int)(r->y * scale + 0.5);
++    r->width = (int)(r->width * scale + 0.5);
++    r->height = (int)(r->height * scale + 0.5);
++}
++
++/* X11 tells when a screen has another size; on Wayland GDK does. The daemon
++   has to know, or the pointer is beside where the client shows it. */
++static void vdagent_monitor_changed(VDAgentDisplay *display)
++{
++    vdagent_display_send_daemon_guest_res(display, TRUE);
++}
++
++static void vdagent_monitors_changed(VDAgentDisplay *display, guint position,
++                                     guint removed, guint added, GListModel *monitors)
++{
++    guint i;
++
++    for (i = position; i < position + added; i++) {
++        g_autoptr(GObject) monitor = g_list_model_get_item(monitors, i);
++
++        g_signal_connect_swapped(monitor, "notify::geometry",
++                                 G_CALLBACK(vdagent_monitor_changed), display);
++        g_signal_connect_swapped(monitor, "notify::scale",
++                                 G_CALLBACK(vdagent_monitor_changed), display);
++    }
++    if (g_list_model_get_n_items(monitors) > 0) {
++        vdagent_monitor_changed(display);
++    }
++}
++
++static void vdagent_monitors_forget(VDAgentDisplay *display)
++{
++    GListModel *monitors = gdk_display_get_monitors(gdk_display_get_default());
++    guint i;
++
++    g_signal_handlers_disconnect_by_data(monitors, display);
++    for (i = 0; i < g_list_model_get_n_items(monitors); i++) {
++        g_autoptr(GObject) monitor = g_list_model_get_item(monitors, i);
++        g_signal_handlers_disconnect_by_data(monitor, display);
++    }
++}
++#endif
++
+ static GArray *vdagent_gtk_get_resolutions(VDAgentDisplay *display,
+                                            int *width, int *height, int *screen_count)
+ {
+@@ -102,7 +153,7 @@
+         GdkMonitor *monitor = (GdkMonitor*)g_list_model_get_item(monitors, i);
+         GdkRectangle geometry;
+ 
+-        gdk_monitor_get_geometry(monitor, &geometry);
++        vdagent_monitor_pixels(monitor, &geometry);
+         curr.x = geometry.x;
+         curr.y = geometry.y;
+         curr.height = geometry.height;
+@@ -142,7 +193,7 @@
+             GdkMonitor *monitor = (GdkMonitor*)g_list_model_get_item(monitors, i);
+             GdkRectangle geometry;
+ 
+-            gdk_monitor_get_geometry(monitor, &geometry);
++            vdagent_monitor_pixels(monitor, &geometry);
+             res.x = geometry.x;
+             res.y = geometry.y;
+             res.height = geometry.height;
+@@ -174,7 +225,7 @@
+         res_array = vdagent_gtk_get_resolutions(display, &width, &height, &screen_count);
+     }
+ 
+-    if (res_array == NULL) {
++    if (res_array == NULL && display->x11 != NULL) {
+         res_array = vdagent_x11_get_resolutions(display->x11, update, &width, &height, &screen_count);
+     }
+ 
+@@ -242,6 +293,9 @@
+ 
+ static gchar *vdagent_display_get_wm_name(VDAgentDisplay *display)
+ {
++    if (display->x11 == NULL) {
++        return g_strdup("unsupported");
++    }
+ #ifdef GDK_WINDOWING_X11
+     // With GTK4, screen have disappear, and with it the access to the window manager name
+     // Use the X11 call instead.
+@@ -279,6 +333,19 @@
+     display->vdagentd = vdagentd;
+     display->debug = debug;
+ 
++#ifdef USE_GTK_FOR_MONITORS
++    if (GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default())) {
++        /* without an X server: the screens, the pointer and files */
++        GListModel *monitors = gdk_display_get_monitors(gdk_display_get_default());
++
++        display->connector_mapping = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
++        g_signal_connect_swapped(monitors, "items-changed",
++                                 G_CALLBACK(vdagent_monitors_changed), display);
++        vdagent_monitors_changed(display, 0, 0, g_list_model_get_n_items(monitors), monitors);
++        return display;
++    }
++#endif
++
+     display->x11 = vdagent_x11_create(vdagentd, debug, sync);
+     if (display->x11 == NULL) {
+         g_free(display);
+@@ -325,6 +392,15 @@
+         return;
+     }
+ 
++#ifdef USE_GTK_FOR_MONITORS
++    if (display->x11 == NULL) {
++        vdagent_monitors_forget(display);
++        g_hash_table_destroy(display->connector_mapping);
++        g_free(display);
++        return;
++    }
++#endif
++
+     g_source_remove(display->io_watch_source_id);
+     g_clear_pointer(&display->x11_channel, g_io_channel_unref);
+     vdagent_x11_destroy(display->x11, vdagentd_disconnected);
+@@ -456,7 +532,9 @@
+         }
+ 
+         // Also map the SPICE display ID to the corresponding X server object.
+-        vdagent_x11_handle_device_display_info(display->x11, device_display_info, decrement_id);
++        if (display->x11 != NULL) {
++            vdagent_x11_handle_device_display_info(display->x11, device_display_info, decrement_id);
++        }
+ 
+         device_display_info = (VDAgentDeviceDisplayInfo*) ((char*) device_display_info +
+             sizeof(VDAgentDeviceDisplayInfo) + device_display_info->device_address_len);
