@@ -565,6 +565,46 @@ patch -p1 <<'PATCH'
  GtkIconPaintable *gtk_icon_paintable_new_for_texture (GdkTexture *texture,
 PATCH
 
+# SplashOS: a crash (Settings, the Registry page) when the widget with the
+# focus was removed and a label with selectable text or links got the focus
+# next: the removed widget is freed as soon as the focus leaves it, and the
+# label looked at it after that. Ask before, as GtkText does.
+patch -p1 <<'PATCH'
+--- a/gtk/gtklabel.c
++++ b/gtk/gtklabel.c
+@@ -1714,11 +1714,13 @@
+   GtkLabel *self = GTK_LABEL (widget);
+   gboolean select_on_focus;
+   GtkWidget *prev_focus;
++  gboolean prev_focus_was_child;
+ 
+   if (self->select_info == NULL)
+     return FALSE;
+ 
+   prev_focus = gtk_root_get_focus (gtk_widget_get_root (widget));
++  prev_focus_was_child = prev_focus && gtk_widget_is_ancestor (prev_focus, widget);
+ 
+   if (!GTK_WIDGET_CLASS (gtk_label_parent_class)->grab_focus (widget))
+     return FALSE;
+@@ -1730,14 +1732,12 @@
+                     &select_on_focus,
+                     NULL);
+ 
+-      if (select_on_focus && !self->in_click &&
+-          !(prev_focus && gtk_widget_is_ancestor (prev_focus, widget)))
++      if (select_on_focus && !self->in_click && !prev_focus_was_child)
+         gtk_label_select_region (self, 0, -1);
+     }
+   else
+     {
+-      if (self->select_info->links && !self->in_click &&
+-          !(prev_focus && gtk_widget_is_ancestor (prev_focus, widget)))
++      if (self->select_info->links && !self->in_click && !prev_focus_was_child)
+         {
+           guint i;
+ 
+PATCH
+
 meson setup build-gnome \
     --prefix=/usr \
     --buildtype=release \
