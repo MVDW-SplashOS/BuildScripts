@@ -22,6 +22,9 @@ make defconfig
 # - EFIVAR_FS: efibootmgr needs it for --bootnext entries
 # - OVERLAY_FS: the immutable desktop boots with systemd.volatile=overlay
 #   (read-only image root + tmpfs upper layer)
+# - CGROUP_BPF (+BPF_SYSCALL): systemd keeps services off the network with
+#   it (IPAddressDeny= in journald, logind, udevd, ...); without it that
+#   protection is silently missing
 # - USER_NS: Flatpak sandboxes apps through bubblewrap in an unprivileged
 #   user namespace
 # - FUSE_FS: AppImages mount their payload via FUSE; Flatpak's document
@@ -1006,6 +1009,9 @@ CONFIG_TCG_CRB=m
 CONFIG_XFS_ONLINE_SCRUB=n
 CONFIG_AMD_HSMP_PLAT=m
 CONFIG_AMD_HSMP_ACPI=m
+CONFIG_BPF_SYSCALL=y
+CONFIG_BPF_JIT=y
+CONFIG_CGROUP_BPF=y
 EOF
 
 ./scripts/kconfig/merge_config.sh -m .config splashos.fragment
@@ -1016,7 +1022,8 @@ rm splashos.fragment
 # or newly constrained symbol must be noticed here, not at boot time).
 for sym in FRAMEBUFFER_CONSOLE KEXEC KEXEC_FILE EFI_STUB EFIVAR_FS \
            OVERLAY_FS USER_NS FUSE_FS SQUASHFS SQUASHFS_XZ SQUASHFS_ZSTD \
-           FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER SPLASHOS_BOOTLOGO; do
+           FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER SPLASHOS_BOOTLOGO \
+           BPF_SYSCALL CGROUP_BPF; do
     grep -q "^CONFIG_${sym}=y$" .config || {
         echo "FATAL: CONFIG_${sym} missing from the kernel config" >&2
         exit 1
