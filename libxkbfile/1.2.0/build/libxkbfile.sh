@@ -1,8 +1,11 @@
 # X11 client library for Xwayland/Mutter/GTK3 (BLFS Xorg libraries).
-./configure --prefix=/usr \
+# Only meson since 1.2.0.
+meson setup build \
+    --prefix=/usr \
     --sysconfdir=/etc \
     --localstatedir=/var \
-    --disable-static
+    --buildtype=release \
+    -Ddefault_library=shared
 
-make
-make install
+ninja -C build
+ninja -C build install
