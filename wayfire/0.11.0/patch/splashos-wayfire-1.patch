@@ -355,3 +355,100 @@
              {
                  LOGE("Unknown animation type: \"", desired_effect_name, "\"");
              }
+--- a/subprojects/wlroots/backend/drm/drm.c
++++ b/subprojects/wlroots/backend/drm/drm.c
+@@ -1772,6 +1772,67 @@
+ 
+ static void disconnect_drm_connector(struct wlr_drm_connector *conn);
+ 
++/**
++ * A monitor that stays connected may ask for another mode: the screen of a
++ * virtual machine does whenever its window is resized. Add that mode and let
++ * the compositor decide whether to use it. Modes are never removed here,
++ * clients and the current state may still point to them.
++ */
++static void update_preferred_mode(struct wlr_drm_connector *wlr_conn,
++		const drmModeConnector *drm_conn) {
++	struct wlr_output *output = &wlr_conn->output;
++
++	const drmModeModeInfo *wanted = NULL;
++	for (int i = 0; i < drm_conn->count_modes; ++i) {
++		if ((drm_conn->modes[i].type & DRM_MODE_TYPE_PREFERRED) &&
++				!(drm_conn->modes[i].flags & DRM_MODE_FLAG_INTERLACE)) {
++			wanted = &drm_conn->modes[i];
++			break;
++		}
++	}
++	if (wanted == NULL) {
++		return;
++	}
++
++	struct wlr_output_mode *mode, *known = NULL;
++	wl_list_for_each(mode, &output->modes, link) {
++		struct wlr_drm_mode *drm_mode = wl_container_of(mode, drm_mode, wlr_mode);
++		// the type differs once a mode is not the preferred one any more
++		drmModeModeInfo a = drm_mode->drm_mode, b = *wanted;
++		a.type = b.type = 0;
++		if (memcmp(&a, &b, sizeof(a)) == 0) {
++			known = mode;
++			break;
++		}
++	}
++	if (known != NULL && known->preferred) {
++		return;
++	}
++	if (known == NULL) {
++		struct wlr_drm_mode *drm_mode = drm_mode_create(wanted);
++		if (drm_mode == NULL) {
++			wlr_log_errno(WLR_ERROR, "Allocation failed");
++			return;
++		}
++		known = &drm_mode->wlr_mode;
++		wl_list_insert(&output->modes, &known->link);
++	}
++	wl_list_for_each(mode, &output->modes, link) {
++		mode->preferred = mode == known;
++	}
++	output->phys_width = drm_conn->mmWidth;
++	output->phys_height = drm_conn->mmHeight;
++
++	wlr_drm_conn_log(wlr_conn, WLR_INFO, "Now prefers %"PRId32"x%"PRId32" @ %.3f Hz",
++		known->width, known->height, (float)known->refresh / 1000);
++
++	struct wlr_output_state state;
++	wlr_output_state_init(&state);
++	wlr_output_state_set_mode(&state, known);
++	wlr_output_send_request_state(output, &state);
++	wlr_output_state_finish(&state);
++}
++
+ void scan_drm_connectors(struct wlr_drm_backend *drm,
+ 		struct wlr_device_hotplug_event *event) {
+ 	if (event != NULL && event->connector_id != 0) {
+@@ -1868,6 +1929,9 @@
+ 				drm_conn->connection != DRM_MODE_CONNECTED) {
+ 			wlr_log(WLR_INFO, "'%s' disconnected", wlr_conn->name);
+ 			disconnect_drm_connector(wlr_conn);
++		} else if (wlr_conn->status == DRM_MODE_CONNECTED &&
++				drm_conn->connection == DRM_MODE_CONNECTED) {
++			update_preferred_mode(wlr_conn, drm_conn);
+ 		}
+ 
+ 		drmModeFreeConnector(drm_conn);
+--- a/src/core/output-layout.cpp
++++ b/src/core/output-layout.cpp
+@@ -1594,6 +1594,14 @@
+         lo->on_request_state.set_callback([=] (void *data)
+         {
+             auto ev = static_cast<wlr_output_event_request_state*>(data);
++            if (!lo->is_nested_compositor)
++            {
++                /* The monitor prefers another mode now (the window of a virtual
++                 * machine was resized): taken when the mode is "auto". */
++                reconfigure_from_config();
++                return;
++            }
++
+             wlr_output_commit_state(ev->output, ev->state);
+             if (!lo->output)
+             {
