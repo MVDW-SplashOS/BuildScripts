@@ -1107,9 +1107,9 @@ find "$kbuild/scripts" -name '*.o' -delete
 ln -sfn "$kbuild" "/lib/modules/$KREL/build"
 ln -sfn "$kbuild" "/lib/modules/$KREL/source"
 
-cp -iv arch/x86/boot/bzImage /boot/vmlinuz-7.3.11-splashos-13.1-systemd
-cp -iv System.map /boot/System.map-7.3.11
-cp -iv .config /boot/config-7.3.11
+cp -fv arch/x86/boot/bzImage /boot/vmlinuz-7.3.11-splashos-13.1-systemd
+cp -fv System.map /boot/System.map-7.3.11
+cp -fv .config /boot/config-7.3.11
 cp -r Documentation -T /usr/share/doc/linux-7.3.11
 
 install -v -m755 -d /etc/modprobe.d
