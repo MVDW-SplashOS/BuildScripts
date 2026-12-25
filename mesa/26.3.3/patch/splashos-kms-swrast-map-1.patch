@@ -41,3 +41,26 @@
     mtx_unlock(&kms_sw_dt->map_lock);
  }
  
+
+# In a virtual machine without 3D every program that uses OpenGL printed
+# "MESA-EGL: warning: egl: failed to create dri2 screen" twice: for the card,
+# and for Zink (needs Vulkan, which is not built). Both are expected there, and
+# the CPU renderer takes over. The warning stays for real graphics cards.
+
+--- a/src/egl/drivers/dri2/egl_dri2.c
++++ b/src/egl/drivers/dri2/egl_dri2.c
+@@ -832,7 +832,13 @@
+       &dri2_dpy->driver_configs, false, dri2_dpy->multibuffers_available, disp);
+ 
+    if (dri2_dpy->dri_screen_render_gpu == NULL) {
+-      _eglLog(_EGL_WARNING, "egl: failed to create dri2 screen");
++      /* SplashOS: expected in a virtual machine without 3D, the CPU renderer
++       * is tried next */
++      bool expected = dri2_dpy->driver_name &&
++                      (strcmp(dri2_dpy->driver_name, "virtio_gpu") == 0 ||
++                       strcmp(dri2_dpy->driver_name, "zink") == 0);
++      _eglLog(expected ? _EGL_DEBUG : _EGL_WARNING,
++              "egl: failed to create dri2 screen");
+       return EGL_FALSE;
+    }
+ 

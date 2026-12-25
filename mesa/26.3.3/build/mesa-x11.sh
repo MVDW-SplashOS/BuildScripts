@@ -47,6 +47,11 @@ sed -i 's|pthread_cond_wait(&cond->cond, mtx)|pthread_cond_wait(\&cond->cond, (p
 # own C11 wrappers cast the union the same way).
 sed -i 's|pthread_cond_init(&dri2_sync->cond, &attr)|pthread_cond_init((pthread_cond_t *)\&dri2_sync->cond, \&attr)|' src/egl/drivers/dri2/egl_dri2.c
 
+# GLES1 is on for EGL, not for programs: a program that asks EGL for a
+# configuration without saying for which API gets the ones for GLES1 (the
+# default in the EGL standard), and GTK asks like that. Mesa 25 listed GLES1
+# even when built without it; since 26 there would be none, and every GTK app
+# would draw without OpenGL ("No EGL configuration available", no video).
 meson setup build-x11 \
     --prefix=/usr \
     --buildtype=release \
@@ -57,7 +62,7 @@ meson setup build-x11 \
     -Dglx=dri \
     -Degl=enabled \
     -Dgbm=enabled \
-    -Dgles1=disabled \
+    -Dgles1=enabled \
     -Dvulkan-drivers= \
     -Dgallium-va=enabled \
     -Dvideo-codecs=all_free,h264dec,h265dec \
