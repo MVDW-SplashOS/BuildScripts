@@ -32,6 +32,15 @@ meson setup \
       ..
       
 ninja
+
+# An alias of systemd-udevd-varlink.socket since 262. Over the file of an older
+# version meson does not make the link, it stops.
+rm -fv /usr/lib/systemd/system/systemd-udevd-control.socket
+
+# Whether this system never had its presets applied
+first=no
+[ -d /etc/systemd/system/multi-user.target.wants ] || first=yes
+
 ninja install
 
 tar -xf ../../systemd_man_pages-262.2.tar.xz \
@@ -40,4 +49,8 @@ tar -xf ../../systemd_man_pages-262.2.tar.xz \
 
 systemd-machine-id-setup
 
-systemctl preset-all
+# Not in an update: there it would enable the units of every package that was
+# built after systemd (dracut, wpa_supplicant, systemd-networkd, ...).
+if [ "$first" = yes ]; then
+    systemctl preset-all
+fi
