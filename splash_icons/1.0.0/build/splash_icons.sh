@@ -3,7 +3,8 @@
 # install.sh replaces what an earlier run installed.
 # Needs adwaita_icon_theme (icons the theme does not have) and
 # gsettings_desktop_schemas: the override below changes its default.
-./install.sh -d /usr/share/icons
+# -b: the bold panel icons, the thin ones are hard to see at 16 pixels.
+./install.sh -b -d /usr/share/icons
 
 install -v -d -m755 /usr/share/glib-2.0/schemas
 cat > /usr/share/glib-2.0/schemas/50_splashos-icons.gschema.override << "EOF"
