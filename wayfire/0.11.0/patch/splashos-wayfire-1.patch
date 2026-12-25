@@ -343,3 +343,15 @@
  	wlr_log(WLR_INFO, "Supported GLES2 extensions: %s", exts_str);
  
  	if (!renderer->egl->exts.EXT_image_dma_buf_import) {
+--- a/plugins/animate/animate.cpp
++++ b/plugins/animate/animate.cpp
+@@ -368,7 +368,8 @@
+ 
+         if (!effects_registry->effects.count(desired_effect_name))
+         {
+-            if ((std::string)desired_effect_name != "none")
++            // empty: no animation is meant for this view (panels, menus)
++            if (!desired_effect_name.empty() && (desired_effect_name != "none"))
+             {
+                 LOGE("Unknown animation type: \"", desired_effect_name, "\"");
+             }
