@@ -449,6 +449,219 @@ index f38e047..63b3a4c 100644
  
 PATCH
 
+# SplashOS: places on the accessibility bus left out the padding of the widgets
+# around a text, so in entries and entry rows the points at selected text were
+# 8 to 20 pixels too far to the left, and dragging them was off as much.
+patch -p1 <<'PATCH'
+--- a/gtk/a11y/gtkatspicomponent.c
++++ b/gtk/a11y/gtkatspicomponent.c
+@@ -18,6 +18,8 @@
+  * License along with this library; if not, see <http://www.gnu.org/licenses/>.
+  */
+ 
++#include <math.h>
++
+ #include "config.h"
+ 
+ #include "gtkatspicomponentprivate.h"
+@@ -76,6 +78,24 @@
+   return result;
+ }
+ 
++/* The corner of an accessible in its own coordinates: outside its padding */
++static void
++get_corner (GtkAccessible *accessible,
++            int           *x,
++            int           *y)
++{
++  graphene_rect_t bounds;
++
++  *x = *y = 0;
++
++  if (GTK_IS_WIDGET (accessible) &&
++      gtk_widget_compute_bounds (GTK_WIDGET (accessible), GTK_WIDGET (accessible), &bounds))
++    {
++      *x = floorf (bounds.origin.x);
++      *y = floorf (bounds.origin.y);
++    }
++}
++
+ static void
+ component_handle_method (GDBusConnection       *connection,
+                          const gchar           *sender,
+@@ -146,7 +166,8 @@
+ 
+       g_variant_get (parameters, "(u)", &coordtype);
+ 
+-      gtk_at_spi_translate_coordinates_from_accessible (accessible, coordtype, 0, 0, &x, &y);
++      get_corner (accessible, &x, &y);
++      gtk_at_spi_translate_coordinates_from_accessible (accessible, coordtype, x, y, &x, &y);
+ 
+       g_dbus_method_invocation_return_value (invocation, g_variant_new ("((iiii))", x, y, width, height));
+     }
+@@ -157,7 +178,8 @@
+ 
+       g_variant_get (parameters, "(u)", &coordtype);
+ 
+-      gtk_at_spi_translate_coordinates_from_accessible (accessible, coordtype, 0, 0, &x, &y);
++      get_corner (accessible, &x, &y);
++      gtk_at_spi_translate_coordinates_from_accessible (accessible, coordtype, x, y, &x, &y);
+ 
+       g_dbus_method_invocation_return_value (invocation, g_variant_new ("(ii)", x, y));
+     }
+--- a/gtk/a11y/gtkatspiutils.c
++++ b/gtk/a11y/gtkatspiutils.c
+@@ -22,6 +22,8 @@
+ 
+ #include "gtkatspiutilsprivate.h"
+ 
++#include <math.h>
++
+ #include "gtkenums.h"
+ #include "gtkscrolledwindow.h"
+ 
+@@ -369,6 +371,45 @@
+ }
+ 
+ 
++/* Where the coordinates of an accessible start, in those of its parent. A widget
++ * counts from inside its padding, but its bounds are around that: adding up
++ * bounds loses the padding of every widget on the way to the window.
++ */
++static gboolean
++get_origin (GtkAccessible *accessible,
++            float         *x,
++            float         *y)
++{
++  int bx, by, width, height;
++
++  if (!gtk_accessible_get_bounds (accessible, &bx, &by, &width, &height))
++    return FALSE;
++
++  *x = bx;
++  *y = by;
++
++  if (GTK_IS_WIDGET (accessible))
++    {
++      GtkWidget *widget = GTK_WIDGET (accessible);
++      GtkWidget *parent = gtk_widget_get_parent (widget);
++      graphene_point_t p;
++
++      if (parent == NULL)
++        {
++          /* these bounds are in its own coordinates */
++          *x = -bx;
++          *y = -by;
++        }
++      else if (gtk_widget_compute_point (widget, parent, &GRAPHENE_POINT_INIT (0, 0), &p))
++        {
++          *x = p.x;
++          *y = p.y;
++        }
++    }
++
++  return TRUE;
++}
++
+ void
+ gtk_at_spi_translate_coordinates_to_accessible (GtkAccessible  *accessible,
+                                                 AtspiCoordType  coordtype,
+@@ -378,7 +419,7 @@
+                                                 int            *yo)
+ {
+   GtkAccessible *parent;
+-  int x, y, width, height;
++  float x, y, sum_x, sum_y;
+ 
+   if (coordtype == ATSPI_COORD_TYPE_SCREEN)
+     {
+@@ -387,7 +428,7 @@
+       return;
+     }
+ 
+-  if (!gtk_accessible_get_bounds (accessible, &x, &y, &width, &height))
++  if (!get_origin (accessible, &x, &y))
+     {
+       *xo = xi;
+       *yo = yi;
+@@ -395,8 +436,10 @@
+     }
+ 
+   /* Transform coords to our parent, we will need that in any case */
+-  *xo = xi - x;
+-  *yo = yi - y;
++  sum_x = x;
++  sum_y = y;
++  *xo = xi - (int) roundf (sum_x);
++  *yo = yi - (int) roundf (sum_y);
+ 
+   /* If that's what the caller requested, we're done */
+   if (coordtype == ATSPI_COORD_TYPE_PARENT)
+@@ -409,10 +452,12 @@
+         {
+           g_object_unref (parent);
+ 
+-          if (gtk_accessible_get_bounds (parent, &x, &y, &width, &height))
++          if (get_origin (parent, &x, &y))
+             {
+-              *xo = *xo - x;
+-              *yo = *yo - y;
++              sum_x += x;
++              sum_y += y;
++              *xo = xi - (int) roundf (sum_x);
++              *yo = yi - (int) roundf (sum_y);
+               parent = gtk_accessible_get_accessible_parent (parent);
+             }
+           else
+@@ -432,7 +477,7 @@
+                                                   int               *yo)
+ {
+   GtkAccessible *parent;
+-  int x, y, width, height;
++  float x, y, sum_x, sum_y;
+ 
+   if (coordtype == ATSPI_COORD_TYPE_SCREEN)
+     {
+@@ -441,7 +486,7 @@
+       return;
+     }
+ 
+-  if (!gtk_accessible_get_bounds (accessible, &x, &y, &width, &height))
++  if (!get_origin (accessible, &x, &y))
+     {
+       *xo = xi;
+       *yo = yi;
+@@ -449,8 +494,10 @@
+     }
+ 
+   /* Transform coords to our parent, we will need that in any case */
+-  *xo = xi + x;
+-  *yo = yi + y;
++  sum_x = x;
++  sum_y = y;
++  *xo = xi + (int) roundf (sum_x);
++  *yo = yi + (int) roundf (sum_y);
+ 
+   /* If that's what the caller requested, we're done */
+   if (coordtype == ATSPI_COORD_TYPE_PARENT)
+@@ -463,10 +510,12 @@
+         {
+           g_object_unref (parent);
+ 
+-          if (gtk_accessible_get_bounds (parent, &x, &y, &width, &height))
++          if (get_origin (parent, &x, &y))
+             {
+-              *xo = *xo + x;
+-              *yo = *yo + y;
++              sum_x += x;
++              sum_y += y;
++              *xo = xi + (int) roundf (sum_x);
++              *yo = yi + (int) roundf (sum_y);
+               parent = gtk_accessible_get_accessible_parent (parent);
+             }
+           else
+PATCH
+
 # SplashOS: colored icons in SVG are drawn once and kept as a picture, as GTK
 # did until 4.20. Since then every frame draws them again, with their blurred
 # shadows: without a graphics card the overview went from 10 to 76 ms a frame.
