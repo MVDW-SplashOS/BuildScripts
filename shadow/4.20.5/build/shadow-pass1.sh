@@ -11,17 +11,24 @@ sed -e 's:#ENCRYPT_METHOD SHA512:ENCRYPT_METHOD YESCRYPT:' \
 
 sed -i 's:DICTPATH.*:DICTPATH\t/lib/cracklib/pw_dict:' etc/login.defs
 
+# Without PAM: Linux-PAM is built after shadow, so a fresh build never has it
+# here. An update compiles in a root that does, and configure would turn it on
+# by itself; chpasswd below then fails, as system-auth has no password part.
 touch /usr/bin/passwd
 ./configure --sysconfdir=/etc   \
             --disable-static    \
             --with-{b,yes}crypt \
             --without-libbsd    \
             --disable-logind    \
+            --without-libpam    \
             --with-group-name-max-length=32
 
 make
 make exec_prefix=/usr install
 make -C man install-man
+
+# What a build with PAM left behind
+rm -fv /etc/pam.d/{chfn,chpasswd,chsh,login,newusers,passwd,su}
 
 pwconv
 grpconv
