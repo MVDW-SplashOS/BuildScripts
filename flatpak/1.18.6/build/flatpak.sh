@@ -6,7 +6,7 @@
 #     authorized system helper;
 #   - bubblewrap, xdg-dbus-proxy and fusermount3 come from their own
 #     packages instead of flatpak's bundled copies;
-#   - libcurl HTTP backend (no libsoup in desktop-base).
+#   - HTTP over libcurl, the only backend it has since 1.18.
 #
 # wayland_security_context / xauth / dconf need libraries from the session
 # layer, which is built after this one; they are disabled here.
@@ -21,7 +21,6 @@ meson setup build \
     -Dsystem_fusermount=fusermount3 \
     -Dsystem_helper=enabled \
     -Dprivileged_group=wheel \
-    -Dhttp_backend=curl \
     -Dsystemd=enabled \
     -Dseccomp=enabled \
     -Dlibzstd=enabled \
