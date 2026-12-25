@@ -1112,6 +1112,13 @@ cp -fv System.map /boot/System.map-7.3.11
 cp -fv .config /boot/config-7.3.11
 cp -r Documentation -T /usr/share/doc/linux-7.3.11
 
+# ntsync (Wine, Proton: the locks of Windows, done by the kernel) is not for a
+# device that is plugged in, so nothing would load it, and without /dev/ntsync
+# programs take one of the slower ways. Those need nothing here: esync
+# (eventfd) and fsync (futex_waitv) are always in the kernel.
+install -v -m755 -d /usr/lib/modules-load.d
+echo ntsync > /usr/lib/modules-load.d/ntsync.conf
+
 install -v -m755 -d /etc/modprobe.d
 
 cat > /etc/modprobe.d/usb.conf << "EOF"
