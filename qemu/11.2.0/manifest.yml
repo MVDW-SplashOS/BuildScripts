@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "qemu"
+version: "11.2.0"
+
+# Build information
+build:
+  1:
+    script: "qemu.sh"
+    patch: false

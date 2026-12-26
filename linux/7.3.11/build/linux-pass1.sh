@@ -1012,6 +1012,26 @@ CONFIG_AMD_HSMP_ACPI=m
 CONFIG_BPF_SYSCALL=y
 CONFIG_BPF_JIT=y
 CONFIG_CGROUP_BPF=y
+CONFIG_VIRTUALIZATION=y
+CONFIG_KVM=m
+CONFIG_KVM_INTEL=m
+CONFIG_KVM_AMD=m
+CONFIG_KVM_HYPERV=y
+CONFIG_KVM_SMM=y
+CONFIG_VHOST_MENU=y
+CONFIG_VHOST_NET=m
+CONFIG_VHOST_VSOCK=m
+CONFIG_BRIDGE=m
+CONFIG_MACVLAN=m
+CONFIG_MACVTAP=m
+CONFIG_KSM=y
+CONFIG_UDMABUF=y
+CONFIG_IOMMUFD=m
+CONFIG_VFIO=m
+CONFIG_VFIO_PCI=m
+CONFIG_NET_9P_VIRTIO=y
+CONFIG_HW_RANDOM_VIRTIO=m
+CONFIG_FW_CFG_SYSFS=m
 EOF
 
 ./scripts/kconfig/merge_config.sh -m .config splashos.fragment
@@ -1052,6 +1072,14 @@ for sym in EXFAT_FS NTFS3_FS JOYSTICK_XPAD HID_PLAYSTATION HID_NINTENDO HID_WACO
            SND_HDA_SCODEC_CS35L41_I2C SND_HDA_SCODEC_TAS2781_I2C VIDEO_INTEL_IPU6 INTEL_SKL_INT3472 \
            SURFACE_AGGREGATOR BT_HCIBTUSB_MTK HSA_AMD DRM_ACCEL_IVPU DRM_VMWGFX VBOXGUEST \
            HYPERV_STORAGE VIRTIO_BALLOON DVB_USB_RTL28XXU; do
+    grep -q "^CONFIG_${sym}=[ym]$" .config || {
+        echo "FATAL: CONFIG_${sym} missing from the kernel config" >&2
+        exit 1
+    }
+done
+# virtual machines (Virtuals, QEMU). SMM: Secure Boot in a machine; Hyper-V:
+# what Windows needs to be fast in one.
+for sym in KVM KVM_INTEL KVM_AMD KVM_SMM KVM_HYPERV VHOST_NET MACVTAP BRIDGE; do
     grep -q "^CONFIG_${sym}=[ym]$" .config || {
         echo "FATAL: CONFIG_${sym} missing from the kernel config" >&2
         exit 1

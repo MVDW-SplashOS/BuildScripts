@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "libslirp"
+version: "4.9.9"
+
+# Build information
+build:
+  1:
+    script: "libslirp.sh"
+    patch: false
