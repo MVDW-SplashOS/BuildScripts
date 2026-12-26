@@ -1,6 +1,6 @@
 # QEMU - virtual machines, for Virtuals. Only PCs (x86_64), with KVM. Virtuals
-# draws the screen itself, through the D-Bus display, so QEMU gets no window
-# and no server for remote screens. spice_protocol: copying text to and from a
+# draws the screen itself, through the D-Bus display, so QEMU gets no window. VNC:
+# for a machine that is to be reached from another computer. spice_protocol: copying text to and from a
 # machine; only headers, nothing of SPICE is in it.
 #
 # Everything it may use is named: configure fails when something is missing,
@@ -12,7 +12,7 @@
     --enable-dbus-display --enable-opengl --enable-virglrenderer --enable-spice-protocol \
     --enable-slirp --enable-libusb --enable-tpm --enable-virtfs --enable-seccomp --enable-gnutls \
     --enable-pipewire --enable-pa --smbd=/usr/sbin/smbd \
-    --disable-docs --disable-gtk --disable-sdl --disable-vnc --disable-curses --disable-user --disable-werror
+    --disable-docs --disable-gtk --disable-sdl --enable-vnc --disable-curses --disable-user --disable-werror
 ninja -C build
 ninja -C build install
 strip --strip-unneeded /usr/bin/qemu-* /usr/libexec/qemu-bridge-helper /usr/lib/qemu/*.so

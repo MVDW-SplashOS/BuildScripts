@@ -14,6 +14,15 @@
 # virgl: VP9, AV1, H.264 and H.265. Decoders only, as in our FFmpeg: no
 # encoders for the patented ones. Intel's is a driver of its own
 # (intel_media_driver).
+# Vulkan (needs vulkan_headers, vulkan_loader and glslang): radv for AMD, anv and
+# hasvk for Intel, and venus.
+#
+# In a virtual machine with 3D (QEMU with virglrenderer: Virtuals, GNOME Boxes)
+# the graphics card of the computer outside draws. The drivers for that:
+#   virgl           OpenGL, sent out as commands
+#   venus (virtio)  Vulkan, sent out as commands
+#   amdgpu-virtio, intel-virtio: radeonsi/radv and iris/anv themselves, talking
+#     to the kernel outside ("native context"): nearly the speed of the real card
 # Intel needs mesa-clc (built here: clang + SPIRV-LLVM-Translator +
 # SPIRV-Tools packages) and libdrm buildmode 2 (intel/amdgpu/radeon/nouveau).
 # mesa - meson build. Software rendering only: softpipe is the LLVM-free
@@ -63,7 +72,9 @@ meson setup build-x11 \
     -Degl=enabled \
     -Dgbm=enabled \
     -Dgles1=enabled \
-    -Dvulkan-drivers= \
+    -Dvulkan-drivers=amd,intel,intel_hasvk,virtio \
+    -Damdgpu-virtio=true \
+    -Dintel-virtio-experimental=true \
     -Dgallium-va=enabled \
     -Dvideo-codecs=all_free,h264dec,h265dec \
     -Dglvnd=enabled \

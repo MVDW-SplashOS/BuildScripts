@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "glslang"
+version: "1.4.370.0"
+
+# Build information
+build:
+  1:
+    script: "glslang.sh"
+    patch: false

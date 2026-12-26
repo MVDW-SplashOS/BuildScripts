@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "vulkan_headers"
+version: "1.4.370.0"
+
+# Build information
+build:
+  1:
+    script: "vulkan_headers.sh"
+    patch: false
