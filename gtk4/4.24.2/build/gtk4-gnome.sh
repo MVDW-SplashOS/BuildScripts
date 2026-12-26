@@ -520,7 +520,7 @@ patch -p1 <<'PATCH'
  #include "gtkenums.h"
  #include "gtkscrolledwindow.h"
  
-@@ -369,6 +371,45 @@
+@@ -369,6 +371,65 @@
  }
  
  
@@ -563,10 +563,30 @@ patch -p1 <<'PATCH'
 +  return TRUE;
 +}
 +
++/* The next one on the way to the window. A page of a GtkStack, a notebook or a
++ * tab view is no widget, and says it is where its child is: the child was
++ * counted in its parent widget already, so the page would count that twice.
++ */
++static GtkAccessible *
++get_outer (GtkAccessible *accessible)
++{
++  GtkAccessible *parent = gtk_accessible_get_accessible_parent (accessible);
++
++  while (parent != NULL && GTK_IS_WIDGET (accessible) && !GTK_IS_WIDGET (parent))
++    {
++      GtkAccessible *page = parent;
++
++      parent = gtk_accessible_get_accessible_parent (page);
++      g_object_unref (page);
++    }
++
++  return parent;
++}
++
  void
  gtk_at_spi_translate_coordinates_to_accessible (GtkAccessible  *accessible,
                                                  AtspiCoordType  coordtype,
-@@ -378,7 +419,7 @@
+@@ -378,7 +439,7 @@
                                                  int            *yo)
  {
    GtkAccessible *parent;
@@ -575,7 +595,7 @@ patch -p1 <<'PATCH'
  
    if (coordtype == ATSPI_COORD_TYPE_SCREEN)
      {
-@@ -387,7 +428,7 @@
+@@ -387,7 +448,7 @@
        return;
      }
  
@@ -584,7 +604,7 @@ patch -p1 <<'PATCH'
      {
        *xo = xi;
        *yo = yi;
-@@ -395,8 +436,10 @@
+@@ -395,8 +456,10 @@
      }
  
    /* Transform coords to our parent, we will need that in any case */
@@ -597,7 +617,13 @@ patch -p1 <<'PATCH'
  
    /* If that's what the caller requested, we're done */
    if (coordtype == ATSPI_COORD_TYPE_PARENT)
-@@ -409,10 +452,12 @@
+@@ -404,16 +467,18 @@
+ 
+   if (coordtype == ATSPI_COORD_TYPE_WINDOW)
+     {
+-      parent = gtk_accessible_get_accessible_parent (accessible);
++      parent = get_outer (accessible);
+       while (parent != NULL)
          {
            g_object_unref (parent);
  
@@ -606,14 +632,16 @@ patch -p1 <<'PATCH'
              {
 -              *xo = *xo - x;
 -              *yo = *yo - y;
+-              parent = gtk_accessible_get_accessible_parent (parent);
 +              sum_x += x;
 +              sum_y += y;
 +              *xo = xi - (int) roundf (sum_x);
 +              *yo = yi - (int) roundf (sum_y);
-               parent = gtk_accessible_get_accessible_parent (parent);
++              parent = get_outer (parent);
              }
            else
-@@ -432,7 +477,7 @@
+             break;
+@@ -432,7 +497,7 @@
                                                    int               *yo)
  {
    GtkAccessible *parent;
@@ -622,7 +650,7 @@ patch -p1 <<'PATCH'
  
    if (coordtype == ATSPI_COORD_TYPE_SCREEN)
      {
-@@ -441,7 +486,7 @@
+@@ -441,7 +506,7 @@
        return;
      }
  
@@ -631,7 +659,7 @@ patch -p1 <<'PATCH'
      {
        *xo = xi;
        *yo = yi;
-@@ -449,8 +494,10 @@
+@@ -449,8 +514,10 @@
      }
  
    /* Transform coords to our parent, we will need that in any case */
@@ -644,7 +672,13 @@ patch -p1 <<'PATCH'
  
    /* If that's what the caller requested, we're done */
    if (coordtype == ATSPI_COORD_TYPE_PARENT)
-@@ -463,10 +510,12 @@
+@@ -458,16 +525,18 @@
+ 
+   if (coordtype == ATSPI_COORD_TYPE_WINDOW)
+     {
+-      parent = gtk_accessible_get_accessible_parent (accessible);
++      parent = get_outer (accessible);
+       while (parent != NULL)
          {
            g_object_unref (parent);
  
@@ -653,13 +687,15 @@ patch -p1 <<'PATCH'
              {
 -              *xo = *xo + x;
 -              *yo = *yo + y;
+-              parent = gtk_accessible_get_accessible_parent (parent);
 +              sum_x += x;
 +              sum_y += y;
 +              *xo = xi + (int) roundf (sum_x);
 +              *yo = yi + (int) roundf (sum_y);
-               parent = gtk_accessible_get_accessible_parent (parent);
++              parent = get_outer (parent);
              }
            else
+             break;
 PATCH
 
 # SplashOS: colored icons in SVG are drawn once and kept as a picture, as GTK
