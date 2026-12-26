@@ -1,6 +1,6 @@
-# gdk-pixbuf, buildmode 2 - desktop build: PNG + JPEG/TIFF stay off (no
-# libjpeg/libtiff in desktop-base), but WITH introspection: GdkPixbuf-2.0
-# typelib is imported by GNOME Shell. Mode 1 is the bootloader build.
+# gdk-pixbuf, buildmode 2 - desktop build: PNG and JPEG (thumbnails, covers,
+# wallpapers; needs jpeg built before it), and introspection for the
+# GdkPixbuf-2.0 typelib. Mode 1 is the bootloader build.
 meson setup build-gi \
     --prefix=/usr \
     --buildtype=release \
@@ -11,7 +11,7 @@ meson setup build-gi \
     -Dgio_sniffing=false \
     -Dglycin=disabled \
     -Dpng=enabled \
-    -Djpeg=disabled \
+    -Djpeg=enabled \
     -Dtiff=disabled \
     -Dman=false
 
