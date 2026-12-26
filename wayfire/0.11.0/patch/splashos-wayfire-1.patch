@@ -21,6 +21,13 @@
 #    on the first may never be released there. When another absolute pointer
 #    takes over, what is held on the first is released. A stuck button blocks
 #    Super and every click outside the window it was pressed in.
+# 6. A window that is moved, or resized at its upper edge, stops at the bar at
+#    the top of the screen: it never goes under it or lies over it. The
+#    pointer goes on, so the edges of the screen still tile. And it stays in
+#    the hand: a maximized window that was dragged off hung 30 pixels below the
+#    pointer, because upstream counts the shadow it only has then. This is in
+#    the static library that the plugins of splash_shell contain, too: the
+#    first one loaded is used by all, so build splash_shell again after this.
 --- a/metadata/blur.xml
 +++ b/metadata/blur.xml
 @@ -59,6 +59,13 @@
@@ -629,3 +636,270 @@ diff -u -r a/src/core/seat/pointer.hpp b/src/core/seat/pointer.hpp
      /** Check whether an implicit grab should start/end */
      void check_implicit_grab();
  
+--- a/plugins/common/move-drag-interface.cpp
++++ b/plugins/common/move-drag-interface.cpp
+@@ -21,6 +21,7 @@
+ #include "wayfire/scene-render.hpp"
+ #include "wayfire/scene.hpp"
+ #include "wayfire/view-helpers.hpp"
++#include <wayfire/workarea.hpp>
+ 
+ namespace wf
+ {
+@@ -151,8 +152,23 @@
+     // This is needed in case the view resizes or something like that, in which
+     // case we don't have access to the previous bbox.
+     wf::geometry_t last_bbox;
++
++    // SplashOS: where the window itself was grabbed, without its shadow: from
++    // its upper left corner, and as a part of its size.
++    wf::pointf_t grabbed_at   = {0, 0};
++    wf::pointf_t grabbed_part = {0, 0};
+ };
+ 
++/**
++ * SplashOS: how far below the upper edge the pointer holds a window that is
++ * @height high now. The title bar stays in the hand when the size changes.
++ */
++static double grab_below_top(double at, double part, double height)
++{
++    const double title_bar = 60;
++    return at <= title_bar ? at : std::max(title_bar, part * height);
++}
++
+ // A node to render the dragged views in global coordinates.
+ // The assumption is that all nodes have a view transformer which transforms them to global (not output-local)
+ // coordinates and thus we just need to schedule them for rendering.
+@@ -289,10 +305,114 @@
+     wf::signal::connection_t<output_removed_signal> on_output_removed;
+ };
+ 
++/**
++ * SplashOS: hold the window where it was grabbed, also when it gets another
++ * size or shadow. A maximized window has no shadow: once dragged off, the same
++ * part of the whole was in the shadow above its title bar.
++ */
++static void keep_in_hand(const dragged_view_t& dragged, wf::output_t *output)
++{
++    if (!output || !output->is_plugin_active("move") || !dragged.view->is_mapped())
++    {
++        return;
++    }
++
++    const auto whole  = dragged.view->get_surface_root_node()->get_bounding_box();
++    const auto window = dragged.view->get_geometry();
++    const auto drawn  = dragged.transformer->get_children_bounding_box();
++    if ((whole.width <= 0) || (whole.height <= 0) || (drawn.height <= 0))
++    {
++        return;
++    }
++
++    // it may be drawn at another size, in the middle of an animation
++    const double scale = drawn.height / whole.height;
++    const double below = grab_below_top(dragged.grabbed_at.y, dragged.grabbed_part.y, window.height * scale);
++    const wf::pointf_t relative = {
++        (window.x - whole.x + dragged.grabbed_part.x * window.width) / whole.width,
++        ((window.y - whole.y) * scale + below) / drawn.height,
++    };
++
++    if (abs(relative - dragged.transformer->relative_grab) > 1e-6)
++    {
++        dragged.view->get_transformed_node()->begin_transform_update();
++        dragged.transformer->relative_grab = relative;
++        dragged.view->get_transformed_node()->end_transform_update();
++    }
++}
++
++/**
++ * SplashOS: a window that is moved stays below the panel at the top of the
++ * output, the pointer goes on without it. Not in the overview, where the
++ * windows are small and lie elsewhere, and not when it is fullscreen.
++ *
++ * @return Where the grab has to be for that, if the pointer is at @to.
++ */
++static wf::pointf_t keep_below_panel(const dragged_view_t& dragged, wf::output_t *output, wf::pointf_t to)
++{
++    if (!output || !output->is_plugin_active("move") || !dragged.view->is_mapped() ||
++        dragged.view->pending_fullscreen())
++    {
++        return to;
++    }
++
++    const auto whole = dragged.view->get_surface_root_node()->get_bounding_box();
++    if (whole.height <= 0)
++    {
++        return to;
++    }
++
++    // as large as it is drawn now; its shadow may lie under the panel
++    const double height = dragged.transformer->get_children_bounding_box().height /
++        dragged.transformer->scale_factor;
++    const double shadow = (dragged.view->get_geometry().y - whole.y) * height / whole.height;
++    const double top    = output->get_layout_geometry().y + output->workarea->get_workarea().y;
++    to.y = std::max(to.y, top + dragged.transformer->relative_grab.y * height - shadow);
++    return to;
++}
++
++/** SplashOS: all dragged views, together, if the main one is not below the panel. */
++static void keep_below_panel(std::vector<dragged_view_t>& views, wf::output_t *output)
++{
++    if (views.empty())
++    {
++        return;
++    }
++
++    const auto grab = views.front().transformer->grab_position;
++    const auto to   = keep_below_panel(views.front(), output, grab);
++    if (to.y - grab.y < 0.01)
++    {
++        return;
++    }
++
++    for (auto& v : views)
++    {
++        v.view->get_transformed_node()->begin_transform_update();
++        v.transformer->grab_position = to;
++        v.view->get_transformed_node()->end_transform_update();
++    }
++}
++
+ core_drag_t::core_drag_t()
+ {
+     this->priv = std::make_unique<impl>();
+ 
++    // SplashOS: its size may change while the pointer is still
++    priv->on_pre_frame = [this, animate = priv->on_pre_frame] ()
++    {
++        animate();
++        if (!priv->view_held_in_place)
++        {
++            for (auto& v : priv->all_views)
++            {
++                keep_in_hand(v, current_output);
++            }
++
++            keep_below_panel(priv->all_views, current_output);
++        }
++    };
++
+     priv->on_view_unmap = [=] (auto *ev)
+     {
+         handle_input_released();
+@@ -364,6 +484,9 @@
+         tr->relative_grab = find_relative_grab(
+             wf::view_bounding_box_up_to(v, "wobbly"), rel_grab_pos);
+         tr->grab_position = *tentative_grab_position;
++        const auto window = v->get_geometry();
++        dragged.grabbed_at   = rel_grab_pos - wf::origin(window);
++        dragged.grabbed_part = find_relative_grab(window, rel_grab_pos);
+         tr->scale_animation.animate(options.initial_scale, options.initial_scale);
+         tr->alpha_animation.animate(1, 1);
+         tr->scale_factor = options.initial_scale;
+@@ -436,22 +559,33 @@
+         }
+     }
+ 
++    // SplashOS: known before the views are moved, the panel is on this output
++    update_current_output(to);
++    for (auto& v : priv->all_views)
++    {
++        if (!priv->view_held_in_place)
++        {
++            keep_in_hand(v, current_output);
++        }
++    }
++
++    const auto grab = priv->all_views.empty() ? to :
++        keep_below_panel(priv->all_views.front(), current_output, to);
++
+     // Update wobbly independently of the grab position.
+     // This is because while held in place, wobbly is anchored to its edges
+     // so we can still move the grabbed point without moving the view.
+     for (auto& v : priv->all_views)
+     {
+-        move_wobbly(v.view, to.x, to.y);
++        move_wobbly(v.view, grab.x, grab.y);
+         if (!priv->view_held_in_place)
+         {
+             v.view->get_transformed_node()->begin_transform_update();
+-            v.transformer->grab_position = to;
++            v.transformer->grab_position = grab;
+             v.view->get_transformed_node()->end_transform_update();
+         }
+     }
+ 
+-    update_current_output(to);
+-
+     drag_motion_signal data;
+     data.current_position = to;
+     emit(&data);
+@@ -471,6 +605,16 @@
+         return;
+     }
+ 
++    if (!priv->view_held_in_place)
++    {
++        for (auto& v : priv->all_views)
++        {
++            keep_in_hand(v, current_output);
++        }
++
++        keep_below_panel(priv->all_views, current_output);
++    }
++
+     // Store data for the drag done signal
+     drag_done_signal data;
+     data.grab_position = priv->all_views.front().transformer->grab_position;
+@@ -633,6 +777,27 @@
+             wf::fdimensions(bbox), grab, v.relative_grab);
+ 
+         wf::pointf_t target = wf::origin(bbox) + wm_offset;
++        const auto whole = v.view->get_surface_root_node()->get_bounding_box();
++        const auto next  = v.view->get_pending_geometry();
++        if ((whole.height > 0) && (wm.width > 0) && (wm.height > 0) && (next.width > 0) && (next.height > 0) &&
++            ((next.width != wm.width) || (next.height != wm.height) || (bbox.height != whole.height)))
++        {
++            // SplashOS: let go before it has its new size, or while that is
++            // animated: where the grab will be in the window then
++            const double scale = bbox.height / whole.height;
++            const double at    = v.relative_grab.y * bbox.height - (wm.y - whole.y) * scale;
++            const double part  = (v.relative_grab.x * whole.width - (wm.x - whole.x)) / wm.width;
++            target.x = grab.x - part * next.width;
++            target.y = grab.y - grab_below_top(at, at / (wm.height * scale), next.height);
++        }
++
++        if (!v.view->pending_fullscreen())
++        {
++            // SplashOS: never under the panel, also not in the middle of an animation
++            target.y = std::max(target.y, ev->focused_output->workarea->get_workarea().y +
++                (target_ws.y - current_ws.y) * output_geometry.height);
++        }
++
+         v.view->move(target.x, target.y);
+         if (v.view->pending_fullscreen())
+         {
+--- a/plugins/single_plugins/resize.cpp
++++ b/plugins/single_plugins/resize.cpp
+@@ -6,6 +6,7 @@
+ #include <cmath>
+ #include <wayfire/per-output-plugin.hpp>
+ #include <wayfire/output.hpp>
++#include <wayfire/workarea.hpp>
+ #include <wayfire/view.hpp>
+ #include <wayfire/core.hpp>
+ #include <wayfire/workspace-set.hpp>
+@@ -399,6 +400,14 @@
+ 
+         auto min_size = calculate_min_size();
+         auto max_size = calculate_max_size(min_size);
++        if (edges & WLR_EDGE_TOP)
++        {
++            // SplashOS: the upper edge stays below the panel
++            const double top = std::min(grabbed_geometry.y, output->workarea->get_workarea().y);
++            max_size.height = std::max(min_size.height, std::min(max_size.height,
++                (int)std::floor(grabbed_geometry.y + grabbed_geometry.height - top)));
++        }
++
+         auto desired_unconstrained = desired;
+         if (preserve_aspect)
+         {
