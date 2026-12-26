@@ -27,6 +27,9 @@ on:
 concurrency:
   group: deploy-source-packages
   cancel-in-progress: false
+  # Every run waits its turn. Without it a third push cancels the second one
+  # that waits, and the packages of that one are never deployed.
+  queue: max
 
 permissions:
   contents: read
@@ -223,7 +226,8 @@ jobs:
 
     - name: Repack and push changed packages
       if: steps.changed_packages.outputs.packages != ''
-      working-directory: SourceStream
+      env:
+        PACKAGES: ${{ steps.changed_packages.outputs.packages }}
       run: |
         # One run.py invocation per package: SourceStream clones BuildScripts,
         # downloads the upstream source, repacks it with manifest.yml/build/
@@ -232,22 +236,35 @@ jobs:
         # not block pushing the others, but the job still fails at the end.
         # Each entry is "<package>:<version>" or "<package>", passed on as
         # SourceStream's p:<package>[:<version>] argument.
-        failed=""
-        for package in ${{ steps.changed_packages.outputs.packages }}; do
-          echo "::group::Repack+push $package"
-          if ! python run.py "p:$package"; then
-            failed="$failed $package"
-          fi
-          echo "::endgroup::"
-        done
+        #
+        # Three packages at once, each with a SourceStream of its own (run.py
+        # empties its input folder when it starts). The versions of one
+        # package stay after each other: they share a folder on the server.
+        mkdir work
+        deploy() {
+          dir="work/${1%%:*}"
+          cp -r SourceStream "$dir"
+          for package in "$@"; do
+            log="$dir.log"
+            (cd "$dir" && python run.py "p:$package") > "$log" 2>&1 || echo "$package" >> work/failed
+            # in one go, or the logs of the three get mixed
+            flock work/lock sh -c 'echo "::group::Repack+push $1"; cat "$2"; echo "::endgroup::"' sh "$package" "$log"
+          done
+          rm -rf "$dir"
+        }
+        export -f deploy
+        # one line for each package, with all its versions
+        printf '%s\n' $PACKAGES | sort -u |
+          awk -F: '{ l[$1] = l[$1] " " $0 } END { for (p in l) print l[p] }' |
+          xargs -P 3 -I{} bash -c 'deploy {}'
 
-        if [ -n "$failed" ]; then
-          echo "::error::Failed to deploy packages:$failed"
+        if [ -s work/failed ]; then
+          echo "::error::Failed to deploy packages: $(sort work/failed | xargs)"
           exit 1
         fi
         {
           echo "### Deployed source packages"
-          for package in ${{ steps.changed_packages.outputs.packages }}; do
+          for package in $PACKAGES; do
             echo "- \`$package\`"
           done
         } >> "$GITHUB_STEP_SUMMARY"
