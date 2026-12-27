@@ -64,3 +64,62 @@
        return EGL_FALSE;
     }
  
+
+# With the CPU renderer a window that got another size showed garbage (rows of
+# old window contents, first seen in Surf). EGL_BUFFER_AGE_EXT still told the
+# age of the buffer with the old size, while the next draw makes a new one with
+# old memory in it: GTK then only draws what changed. And a back buffer that was
+# taken before the resize kept its old size for the whole next frame. The age is
+# now 0 after a resize, and the outdated buffer is given back.
+
+--- a/src/gallium/frontends/dri/dri_util.c
++++ b/src/gallium/frontends/dri/dri_util.c
+@@ -864,6 +864,21 @@
+ int
+ driSWRastQueryBufferAge(struct dri_drawable *drawable)
+ {
++   const __DRIswrastLoaderExtension *loader = drawable->screen->loader.swrast;
++   struct dri_context *ctx = dri_get_current();
++   int x, y, w, h;
++
++   if (ctx)
++      _mesa_glthread_finish(ctx->st->ctx);
++   if (!drawable->buffer_age || !loader)
++      return drawable->buffer_age;
++
++   /* SplashOS: after a resize the next draw makes a new back buffer, with
++    * whatever was in that memory. The age of the old one is not its age. */
++   loader->getDrawableInfo(drawable, &x, &y, &w, &h, drawable->loaderPrivate);
++   if (w != drawable->old_w || h != drawable->old_h)
++      return 0;
++
+    return drawable->buffer_age;
+ }
+ 
+--- a/src/egl/drivers/dri2/platform_wayland.c
++++ b/src/egl/drivers/dri2/platform_wayland.c
+@@ -3184,7 +3184,23 @@
+    struct dri2_egl_surface *dri2_surf = dri2_egl_surface(surface);
+ 
+    assert(dri2_dpy->swrast);
+-   return driSWRastQueryBufferAge(dri2_surf->dri_drawable);
++   int age = driSWRastQueryBufferAge(dri2_surf->dri_drawable);
++
++   /* SplashOS: the window got another size. A back buffer that was already
++    * taken (making the context current does that) has the old size: give it
++    * back, or the whole next frame would be drawn in it. */
++   if (dri2_surf->wl_win &&
++       (dri2_surf->base.Width != dri2_surf->wl_win->width ||
++        dri2_surf->base.Height != dri2_surf->wl_win->height)) {
++      if (dri2_surf->back) {
++         dri2_surf->back->locked = false;
++         dri2_surf->back = NULL;
++      }
++      dri_invalidate_drawable(dri2_surf->dri_drawable);
++      return 0;
++   }
++
++   return age;
+ }
+ 
+ static void
