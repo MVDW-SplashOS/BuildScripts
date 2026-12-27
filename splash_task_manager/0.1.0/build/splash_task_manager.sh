@@ -10,5 +10,9 @@ install -v -D -m644 data/com.splashos.TaskManager.policy /usr/share/polkit-1/act
 install -v -D -m644 data/com.splashos.TaskManager.desktop /usr/share/applications/com.splashos.TaskManager.desktop
 install -v -D -m644 data/com.splashos.TaskManager.svg /usr/share/icons/hicolor/scalable/apps/com.splashos.TaskManager.svg
 
+# the widget: SplashShell runs the script, D-Bus starts what draws it
+install -v -D -m644 data/live/main.rhai /usr/share/splashos/live/com.splashos.TaskManager/main.rhai
+install -v -D -m644 data/com.splashos.TaskManager.Renderer.service /usr/share/dbus-1/services/com.splashos.TaskManager.Renderer.service
+
 # an older cache would hide the icon
 gtk4-update-icon-cache -qtf /usr/share/icons/hicolor
