@@ -854,6 +854,69 @@ patch -p1 <<'PATCH'
  
 PATCH
 
+# SplashOS: a menu with sections that is opened right after it was made (the
+# right-click menus of most apps) was measured before the lines between its
+# sections were added: it came out too low and scrolled. The lines are added
+# before the menu is shown now.
+patch -p1 <<'PATCH'
+--- a/gtk/gtkmenusectionbox.c
++++ b/gtk/gtkmenusectionbox.c
+@@ -180,6 +180,21 @@
+     }
+ }
+ 
++/* Adds the separators that are still to come. A menu that is shown right
++ * after it was made would be measured without them otherwise.
++ */
++void
++gtk_menu_section_box_flush_separators (GtkMenuSectionBox *box)
++{
++  box = box->toplevel;
++
++  if (box->separator_sync_idle)
++    {
++      g_source_remove (box->separator_sync_idle);
++      gtk_menu_section_box_handle_sync_separators (box);
++    }
++}
++
+ static void
+ gtk_popover_item_activate (GtkWidget *button,
+                            gpointer   user_data)
+--- a/gtk/gtkmenusectionboxprivate.h
++++ b/gtk/gtkmenusectionboxprivate.h
+@@ -51,5 +51,7 @@
+ gboolean                gtk_menu_section_box_remove_custom              (GtkPopoverMenu *popover,
+                                                                          GtkWidget      *child);
+ 
++void                    gtk_menu_section_box_flush_separators           (GtkMenuSectionBox   *box);
++
+ G_END_DECLS
+ 
+--- a/gtk/gtkpopovermenu.c
++++ b/gtk/gtkpopovermenu.c
+@@ -572,8 +572,19 @@
+ static void
+ gtk_popover_menu_show (GtkWidget *widget)
+ {
++  GtkWidget *child;
++
+   gtk_popover_menu_set_open_submenu (GTK_POPOVER_MENU (widget), NULL);
+ 
++  /* The size is decided now: the separators have to be there */
++  for (child = gtk_widget_get_first_child (gtk_popover_menu_get_stack (GTK_POPOVER_MENU (widget)));
++       child != NULL;
++       child = gtk_widget_get_next_sibling (child))
++    {
++      if (GTK_IS_MENU_SECTION_BOX (child))
++        gtk_menu_section_box_flush_separators (GTK_MENU_SECTION_BOX (child));
++    }
++
+   GTK_WIDGET_CLASS (gtk_popover_menu_parent_class)->show (widget);
+ }
+ 
+PATCH
+
 meson setup build-gnome \
     --prefix=/usr \
     --buildtype=release \
