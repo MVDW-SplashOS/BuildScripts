@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "abseil_cpp"
+version: "20260817.0"
+
+# Build information
+build:
+  1:
+    script: "abseil_cpp.sh"
+    patch: false
