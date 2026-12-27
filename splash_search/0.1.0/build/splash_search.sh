@@ -1,6 +1,7 @@
 # splash-search - finds files by what is in them, also in pictures and films;
 # for the overview of SplashShell and for SplashFiles.
-# Crates are vendored and the models are in the release tarball: offline build.
+# Crates are vendored and the models that see are in the release tarball: offline
+# build. Those that give pictures their tags are the package splash_search_names.
 export CARGO_HOME="$PWD/.cargo-home"
 cargo build --release --offline
 
