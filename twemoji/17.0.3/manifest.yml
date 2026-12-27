@@ -1,0 +1,9 @@
+# Basic package metadata
+package: "twemoji"
+version: "17.0.3"
+
+# Build information
+build:
+  1:
+    script: "twemoji.sh"
+    patch: false
