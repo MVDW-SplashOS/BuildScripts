@@ -3,6 +3,9 @@
 # that is already lit (the boot splash on fbdev) until the compositor
 # enables or disables that output itself (upstream switches it off right
 # after the first connector scan: black until cage's first frame).
+# And a copy that is refused (its serial is old, or superseded) is told to the
+# app as cancelled: it went on believing that the clipboard was its own, and
+# pasted its old text whatever was copied elsewhere.
 
 --- a/backend/drm/drm.c
 +++ b/backend/drm/drm.c
@@ -98,3 +101,79 @@
  	wlr_log(WLR_INFO, "Supported GLES2 extensions: %s", exts_str);
  
  	if (!renderer->egl->exts.EXT_image_dma_buf_import) {
+--- a/types/data_device/wlr_data_device.c
++++ b/types/data_device/wlr_data_device.c
+@@ -141,12 +141,27 @@
+ 	}
+ }
+ 
++// SplashOS: a client whose copy is refused hears it, as if another replaced
++// it. Otherwise it goes on believing that the clipboard is its own, and
++// pastes its old text whatever is copied elsewhere (GTK).
++static void refuse_selection(struct wlr_seat *seat,
++		struct wlr_seat_client *client, struct wlr_data_source *source) {
++	if (client == NULL || source == NULL || source == seat->selection_source) {
++		return;
++	}
++	wlr_data_source_destroy(source);
++	if (seat->keyboard_state.focused_client == client) {
++		seat_client_send_selection(client);
++	}
++}
++
+ void wlr_seat_request_set_selection(struct wlr_seat *seat,
+ 		struct wlr_seat_client *client,
+ 		struct wlr_data_source *source, uint32_t serial) {
+ 	if (client && !wlr_seat_client_validate_event_serial(client, serial)) {
+ 		wlr_log(WLR_DEBUG, "Rejecting set_selection request, "
+ 			"serial %"PRIu32" was never given to client", serial);
++		refuse_selection(seat, client, source);
+ 		return;
+ 	}
+ 
+@@ -154,6 +169,7 @@
+ 			serial - seat->selection_serial > UINT32_MAX / 2) {
+ 		wlr_log(WLR_DEBUG, "Rejecting set_selection request, serial indicates superseded "
+ 			"(%"PRIu32" < %"PRIu32")", serial, seat->selection_serial);
++		refuse_selection(seat, client, source);
+ 		return;
+ 	}
+ 
+--- a/types/wlr_primary_selection.c
++++ b/types/wlr_primary_selection.c
+@@ -45,12 +45,27 @@
+ }
+ 
+ 
++// SplashOS: as refuse_selection() in wlr_data_device.c
++static void refuse_primary_selection(struct wlr_seat *seat,
++		struct wlr_seat_client *client,
++		struct wlr_primary_selection_source *source) {
++	if (client == NULL || source == NULL ||
++			source == seat->primary_selection_source) {
++		return;
++	}
++	wlr_primary_selection_source_destroy(source);
++	if (seat->keyboard_state.focused_client == client) {
++		wl_signal_emit_mutable(&seat->events.set_primary_selection, seat);
++	}
++}
++
+ void wlr_seat_request_set_primary_selection(struct wlr_seat *seat,
+ 		struct wlr_seat_client *client,
+ 		struct wlr_primary_selection_source *source, uint32_t serial) {
+ 	if (client && !wlr_seat_client_validate_event_serial(client, serial)) {
+ 		wlr_log(WLR_DEBUG, "Rejecting set_primary_selection request, "
+ 			"serial %"PRIu32" was never given to client", serial);
++		refuse_primary_selection(seat, client, source);
+ 		return;
+ 	}
+ 
+@@ -59,6 +74,7 @@
+ 		wlr_log(WLR_DEBUG, "Rejecting set_primary_selection request, "
+ 			"serial indicates superseded (%"PRIu32" < %"PRIu32")",
+ 			serial, seat->primary_selection_serial);
++		refuse_primary_selection(seat, client, source);
+ 		return;
+ 	}
+ 
